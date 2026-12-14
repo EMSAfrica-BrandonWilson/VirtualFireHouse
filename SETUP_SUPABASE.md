@@ -24,3 +24,13 @@ After creating the `.env` file, you must restart the development server for the 
 
 1.  Stop the current server (Ctrl+C).
 2.  Run `pnpm dev` again.
+
+## Visitor Statistics Table
+
+If the application reports `Could not find the table 'public.visitor_statistics' in the schema cache`, apply the migration to the same Supabase project configured in `.env`:
+
+1. Open the Supabase Dashboard for that project and go to **SQL Editor**.
+2. Open `supabase/migrations/20261214_create_visitor_statistics.sql` in this repository and run its contents.
+3. Wait briefly for the API schema cache to reload, then refresh the application.
+
+The migration creates the table and policies and requests a PostgREST schema-cache reload. Applying the migration to a different Supabase project will not resolve the error.

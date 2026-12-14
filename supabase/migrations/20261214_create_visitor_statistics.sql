@@ -52,3 +52,5 @@ as $$
 $$;
 
 grant execute on function public.get_visitor_stats() to anon, authenticated;
+
+notify pgrst, 'reload schema';
