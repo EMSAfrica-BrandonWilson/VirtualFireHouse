@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -286,9 +286,6 @@ const PrintButton = styled.button`
 `;
 
 
-
-
-
 export const ContactUs: React.FC = () => {
   const { user, userProfile } = useAuth();
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('contact-us', '/images/EMSA-ContactUs.png');
@@ -329,27 +326,7 @@ export const ContactUs: React.FC = () => {
     }
   }, [user, userProfile]);
 
-  // Load messages on component mount
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(CACHE_KEY);
-      if (raw) {
-        const cached = JSON.parse(raw);
-        if (Array.isArray(cached)) {
-          setMessages(cached);
-          setCurrentPage(1);
-          setError(null);
-        }
-      }
-    } catch {}
-    loadMessages();
-  }, []);
-
-  useEffect(() => {
-    loadMessages();
-  }, [user, userProfile]);
-
-  const loadMessages = async () => {
+  const loadMessages = useCallback(async () => {
     try {
       setLoading(true);
       const { data, error } = await supabase
@@ -368,7 +345,11 @@ export const ContactUs: React.FC = () => {
             const rows = own || [];
             setMessages(rows);
             setError(null);
-            try { localStorage.setItem(CACHE_KEY, JSON.stringify(rows)); } catch {}
+            try {
+              localStorage.setItem(CACHE_KEY, JSON.stringify(rows));
+            } catch (storageError) {
+              console.warn('Could not cache contact messages:', storageError);
+            }
           } else {
             setMessages([]);
             setError('Recent messages could not be loaded.');
@@ -381,7 +362,11 @@ export const ContactUs: React.FC = () => {
         const rows = data || [];
         setMessages(rows);
         setError(null);
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify(rows)); } catch {}
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(rows));
+        } catch (storageError) {
+          console.warn('Could not cache contact messages:', storageError);
+        }
       }
       setCurrentPage(1);
     } catch (err) {
@@ -390,7 +375,25 @@ export const ContactUs: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user, userProfile]);
+
+  // Load cached messages immediately and refresh when authentication changes
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const cached = JSON.parse(raw);
+        if (Array.isArray(cached)) {
+          setMessages(cached);
+          setCurrentPage(1);
+          setError(null);
+        }
+      }
+    } catch (cacheError) {
+      console.warn('Could not read cached contact messages:', cacheError);
+    }
+    loadMessages();
+  }, [loadMessages]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -454,7 +457,11 @@ export const ContactUs: React.FC = () => {
         };
         const next = [localEntry, ...messages];
         setMessages(next);
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify(next)); } catch {}
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify(next));
+        } catch (storageError) {
+          console.warn('Could not cache contact messages:', storageError);
+        }
         setFormData({ name: '', email: '', phone: '', subject: '', message: '' });
         setIsSubmitted(true);
         setTimeout(() => setIsSubmitted(false), 3000);
@@ -541,8 +548,6 @@ export const ContactUs: React.FC = () => {
         startY: pdfResult.tableStartY,
         ...pdfResult.tableConfig
       });
-
-      const filename = pdfResult.filename;
 
       // Generate PDF data URI and navigate to global viewer
       const pdfDataUri = doc.output('datauristring');

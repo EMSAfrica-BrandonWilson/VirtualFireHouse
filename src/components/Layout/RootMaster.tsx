@@ -86,7 +86,7 @@ const StaticSubtitle = styled.div`
 `;
 
 export const RootMaster: React.FC<RootMasterProps> = ({ children }) => {
-  const { user, signOut, getDisplayName, userProfile, loading } = useAuth();
+  const { user, signOut, getDisplayName, loading } = useAuth();
   const { headerState } = useHeader();
   const navigate = useNavigate();
   const location = useLocation();
@@ -264,8 +264,6 @@ export const RootMaster: React.FC<RootMasterProps> = ({ children }) => {
       <Clock />
     </MenuBar>
   );
-
-
 
   const footerContent = (
     <FooterPane>

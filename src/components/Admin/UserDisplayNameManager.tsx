@@ -356,7 +356,7 @@ export const UserDisplayNameManager: React.FC = () => {
                     value={editDisplayName}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditDisplayName(e.target.value)}
                     placeholder="Enter display name"
-                    onKeyPress={(e: React.KeyboardEvent<HTMLInputElement>) => {
+                    onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
                       if (e.key === 'Enter') {
                         saveDisplayName(user.user_id);
                       }

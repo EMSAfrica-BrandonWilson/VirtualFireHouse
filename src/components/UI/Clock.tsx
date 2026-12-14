@@ -34,13 +34,13 @@ export const Clock: React.FC = () => {
 
   return (
     <ClockDisplay>
-      <div style={{ fontSize: '8pt', marginBottom: '1px' }}>
+          <div style={{ fontSize: '8pt', marginBottom: '5px', marginTop: '15px' }}>
         {getDayName(currentTime)}
       </div>
       <div style={{ fontSize: '8pt' }}>
         {formatDate(currentTime)} {formatTime(currentTime)}
       </div>
-      <div style={{ fontSize: '6pt', color: '#666', marginTop: '2px' }}>
+      <div style={{ fontSize: '6pt', color: '#666', marginTop: '5px' }}>
         Timezone: {new Intl.DateTimeFormat().resolvedOptions().timeZone}
       </div>
     </ClockDisplay>

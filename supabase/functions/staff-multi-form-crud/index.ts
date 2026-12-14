@@ -172,7 +172,7 @@ Deno.serve(async (req: Request) => {
                           table === 'staff_training_records' ? 'training_id' :
                           table === 'staff_achievements' ? 'achievement_id' :
                           table === 'staff_disciplinary_records' ? 'disciplinary_id' :
-                          table === 'staff_document_expiry' ? 'document_id' :
+                          table === 'staff_document_expiry' || table === '02_admin_staff_3_permits' ? 'document_id' :
                           'id';
           filterColumn = idColumn;
           filterValue = id;
@@ -221,7 +221,7 @@ Deno.serve(async (req: Request) => {
                         table === 'staff_training_records' ? 'training_id' :
                         table === 'staff_achievements' ? 'achievement_id' :
                         table === 'staff_disciplinary_records' ? 'disciplinary_id' :
-                        table === 'staff_document_expiry' ? 'document_id' :
+                        table === 'staff_document_expiry' || table === '02_admin_staff_3_permits' ? 'document_id' :
                         'id';
 
         console.log(`DELETE operation: table=${table}, idColumn=${idColumn}, id=${id}`);

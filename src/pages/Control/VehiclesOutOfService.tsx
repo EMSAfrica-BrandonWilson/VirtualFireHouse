@@ -846,7 +846,7 @@ export default function VehiclesOutOfService() {
       // Convert record vehicles to Vehicle objects
       const vehiclesFromRecord: Vehicle[] = record.vehicles_data.map((rv: any) => {
         // Ensure we have a stable ID if possible, or generate one
-        const vId = rv.id || `temp-${Math.random().toString(36).substr(2, 9)}`;
+        const vId = rv.id || `temp-${Math.random().toString(36).slice(2, 11)}`;
 
         types[vId] = rv.maintenance_type || 'Planned Maintenance';
 

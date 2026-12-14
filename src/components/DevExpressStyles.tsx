@@ -1,19 +1,5 @@
 import styled, { createGlobalStyle } from 'styled-components';
 
-// DevExpress Aqua theme colors
-export const DevExpressTheme = {
-  primary: '#1177BB',
-  steel: '#4682B4', 
-  orange: '#FF9900',
-  lightBlue: '#BFDBFF',
-  darkBlue: '#5689C5',
-  lightGray: '#E1E1E1',
-  darkGray: '#999999',
-  white: '#FFFFFF',
-  textPrimary: '#000000',
-  textSecondary: '#4B4B57'
-};
-
 // Global DevExpress-like styles
 export const DevExpressGlobalStyles = createGlobalStyle`
   body {
@@ -64,7 +50,8 @@ export const HeaderPane = styled.div`
 `;
 
 export const HeaderContent = styled.div`
-  display: flex;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 189px;
   align-items: center;
   width: 100%;
   height: 100%;
@@ -76,7 +63,6 @@ export const LogoSection = styled.div`
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  margin-left: 20px;
 `;
 
 export const LogoImage = styled.img`
@@ -183,6 +169,11 @@ export const ClockDisplay = styled.div`
   line-height: 1;
   min-width: 120px;
   cursor: default;
+
+  > div {
+    width: 100%;
+    text-align: center;
+  }
 `;
 
 // Content panes

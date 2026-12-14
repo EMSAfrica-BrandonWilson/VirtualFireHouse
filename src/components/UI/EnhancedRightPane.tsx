@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabase';
-import { DevExpressButton, DirectorImageContainer, AdvertiseImageContainer } from '../DevExpressStyles';
+import { DirectorImageContainer, AdvertiseImageContainer } from '../DevExpressStyles';
 import { useNavigate } from 'react-router-dom';
 import { formatDateTime } from '../../lib/utils';
 
@@ -35,8 +35,12 @@ export const EnhancedRightPane: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadRightPaneData();
-    trackPageVisit();
+    const initializeRightPane = async () => {
+      await trackPageVisit();
+      await loadRightPaneData();
+    };
+
+    initializeRightPane();
   }, []);
 
   const loadRightPaneData = async () => {
@@ -65,14 +69,28 @@ export const EnhancedRightPane: React.FC = () => {
         setAdvertiser(advertiserData);
       }
 
-      // Load visitor statistics
-      const { data: statsData } = await supabase.functions.invoke('statistics-processor', {
-        body: {},
-      });
+      const { data: statsData, error: statsError } = await supabase
+        .from('visitor_statistics')
+        .select('session_id, timestamp')
+        .order('timestamp', { ascending: false })
+        .limit(10000);
 
-      if (statsData?.data) {
-        setVisitorStats(statsData.data);
+      if (statsError) {
+        throw statsError;
       }
+
+      const records = statsData || [];
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+
+      setVisitorStats({
+        totalVisitors: new Set(records.map(record => record.session_id).filter(Boolean)).size,
+        todayVisitors: new Set(records
+          .filter(record => record.timestamp && new Date(record.timestamp) >= startOfToday)
+          .map(record => record.session_id)
+          .filter(Boolean)).size,
+        lastUpdated: records[0]?.timestamp || ''
+      });
     } catch (error) {
       console.error('Error loading right pane data:', error);
     } finally {
@@ -85,15 +103,26 @@ export const EnhancedRightPane: React.FC = () => {
       const sessionId = sessionStorage.getItem('virtual_firehouse_session_id') || crypto.randomUUID();
       sessionStorage.setItem('virtual_firehouse_session_id', sessionId);
 
-      await supabase.functions.invoke('visitor-tracker', {
-        body: {
-          pageUrl: window.location.pathname,
-          userAgent: navigator.userAgent,
-          referrer: document.referrer,
-          sessionId: sessionId,
-          departmentId: 1
-        }
-      });
+      const trackingKey = `virtual_firehouse_tracked:${sessionId}:${window.location.pathname}`;
+      if (sessionStorage.getItem(trackingKey)) {
+        return;
+      }
+
+      const { error } = await supabase
+        .from('visitor_statistics')
+        .insert({
+          page_url: window.location.pathname,
+          ip_address: 'Unknown',
+          user_agent: navigator.userAgent,
+          session_id: sessionId,
+          referrer: document.referrer
+        });
+
+      if (error) {
+        throw error;
+      }
+
+      sessionStorage.setItem(trackingKey, 'true');
     } catch (error) {
       console.error('Error tracking page visit:', error);
     }

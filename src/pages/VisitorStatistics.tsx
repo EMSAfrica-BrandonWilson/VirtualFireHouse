@@ -33,26 +33,44 @@ export const VisitorStatistics: React.FC = () => {
     try {
       setLoading(true);
       
-      // Get summary stats
-      const { data: summaryData } = await supabase.functions.invoke('statistics-processor', {
-        body: {},
-      });
+      const { data: visitorRecords, error: visitorRecordsError } = await supabase
+        .from('visitor_statistics')
+        .select('session_id, timestamp')
+        .order('timestamp', { ascending: false })
+        .limit(10000);
 
-      // For now, let's get detailed data directly from the database
-      const { data: recentVisitors } = await supabase
+      if (visitorRecordsError) {
+        throw visitorRecordsError;
+      }
+
+      const { data: recentVisitors, error: recentVisitorsError } = await supabase
         .from('visitor_statistics')
         .select('*')
         .order('timestamp', { ascending: false })
         .limit(50);
 
+      if (recentVisitorsError) {
+        throw recentVisitorsError;
+      }
+
+      const records = visitorRecords || [];
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+
       setStatsData({
-        totalVisitors: summaryData?.data?.totalVisitors || 0,
-        todayVisitors: summaryData?.data?.todayVisitors || 0,
+        totalVisitors: new Set(records.map(record => record.session_id).filter(Boolean)).size,
+        todayVisitors: new Set(records
+          .filter(record => record.timestamp && new Date(record.timestamp) >= startOfToday)
+          .map(record => record.session_id)
+          .filter(Boolean)).size,
         recentVisitors: recentVisitors || []
       });
     } catch (err) {
       console.error('Error loading detailed statistics:', err);
-      setError('Failed to load visitor statistics');
+      const message = err && typeof err === 'object' && 'message' in err
+        ? String((err as { message: unknown }).message)
+        : 'Failed to load visitor statistics';
+      setError(message);
     } finally {
       setLoading(false);
     }

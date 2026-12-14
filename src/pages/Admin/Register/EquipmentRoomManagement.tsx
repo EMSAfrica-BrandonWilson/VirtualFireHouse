@@ -5,13 +5,12 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useAdminCheck } from '../../../hooks/useAdminCheck';
 import { usePageImage } from '../../../hooks/usePageImage';
 import { supabase } from '../../../lib/supabase';
-import { DevExpressButton, DevExpressTheme, ContentPane } from '../../../components/DevExpressStyles';
+import { DevExpressButton } from '../../../components/DevExpressStyles';
 import { DevExpressTable } from '../../../components/UI/DevExpressTable';
-import { DevExpressForm } from '../../../components/UI/DevExpressForm';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF } from '../../../utils/pdfReportHelper';
-import { formatDateTime, formatDateOnly, formatDateTimeReadable } from '../../../lib/utils';
+import { formatDateTime, formatDateOnly } from '../../../lib/utils';
 
 // Styled Components
 const MainContent = styled.main`

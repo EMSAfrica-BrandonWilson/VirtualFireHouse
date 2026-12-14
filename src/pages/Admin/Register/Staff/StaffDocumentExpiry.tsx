@@ -711,7 +711,7 @@ export const StaffDocumentExpiry: React.FC = () => {
     try {
       const requestData: any = {
         action: isEditing ? 'update' : 'create',
-        table: 'staff_document_expiry',
+        table: '02_admin_staff_3_permits',
         data: {
           staff_id: staffId,
           document_type: formData.documentType || null,

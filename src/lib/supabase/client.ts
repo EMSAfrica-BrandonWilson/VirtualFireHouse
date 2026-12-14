@@ -48,6 +48,7 @@ function createNoopClient() {
       onAuthStateChange: (_handler: any) => ({ data: { subscription: { unsubscribe: () => {} } } })
     },
     from() { return chain; },
+    rpc() { return Promise.resolve(response); },
     functions: { async invoke() { return response; } },
     storage: {},
     realtime: {}
