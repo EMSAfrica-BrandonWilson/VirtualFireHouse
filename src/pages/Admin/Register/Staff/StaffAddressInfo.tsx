@@ -126,11 +126,26 @@ const Select = styled.select<{ $hasError?: boolean; disabled?: boolean }>`
   transition: border-color 0.3s ease;
   background-color: ${props => props.disabled ? '#f5f5f5' : 'white'};
   cursor: ${props => props.disabled ? 'not-allowed' : 'pointer'};
-  
+
   &:focus {
     outline: none;
     border-color: ${props => props.$hasError ? '#e74c3c' : '#1177BB'};
     box-shadow: 0 0 0 3px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.1)' : 'rgba(17, 119, 187, 0.1)'};
+  }
+`;
+
+const TextInput = styled.input`
+  padding: 10px 12px;
+  border: 2px solid #e0e0e0;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+  transition: border-color 0.3s ease;
+
+  &:focus {
+    outline: none;
+    border-color: #1177BB;
+    box-shadow: 0 0 0 3px rgba(17, 119, 187, 0.1);
   }
 `;
 
@@ -338,14 +353,10 @@ export const StaffAddressInfo: React.FC = () => {
   // Cascading dropdown states for Current Address
   const [currentStates, setCurrentStates] = useState<IState[]>([]);
   const [currentCities, setCurrentCities] = useState<ICity[]>([]);
-  const [currentSuburbs, setCurrentSuburbs] = useState<string[]>([]);
-  const [currentPostalCodes, setCurrentPostalCodes] = useState<string[]>([]);
-  
+
   // Cascading dropdown states for Permanent Address
   const [permanentStates, setPermanentStates] = useState<IState[]>([]);
   const [permanentCities, setPermanentCities] = useState<ICity[]>([]);
-  const [permanentSuburbs, setPermanentSuburbs] = useState<string[]>([]);
-  const [permanentPostalCodes, setPermanentPostalCodes] = useState<string[]>([]);
   
   const loadStaffBasicInfo = async (staffId: number) => {
     try {
@@ -379,8 +390,6 @@ export const StaffAddressInfo: React.FC = () => {
     if (addressType === 'current') {
       setCurrentStates(states);
       setCurrentCities([]);
-      setCurrentSuburbs([]);
-      setCurrentPostalCodes([]);
       setFormData(prev => ({
         ...prev,
         currentCountry: countryCode,
@@ -396,8 +405,6 @@ export const StaffAddressInfo: React.FC = () => {
     } else {
       setPermanentStates(states);
       setPermanentCities([]);
-      setPermanentSuburbs([]);
-      setPermanentPostalCodes([]);
       setFormData(prev => ({
         ...prev,
         permanentCountry: countryCode,
@@ -429,6 +436,13 @@ export const StaffAddressInfo: React.FC = () => {
 
       if (data) {
         const addressData = data as any;
+        if (addressData.current_country) {
+          handleCountryChange(addressData.current_country, 'current', addressData.current_state);
+        }
+        if (addressData.permanent_country) {
+          handleCountryChange(addressData.permanent_country, 'permanent', addressData.permanent_state);
+        }
+
         setFormData({
           currentCountry: addressData.current_country || '',
           currentState: addressData.current_state || '',
@@ -443,13 +457,6 @@ export const StaffAddressInfo: React.FC = () => {
           permanentPostalCode: addressData.permanent_postal_code || '',
           permanentStreetAddress: addressData.permanent_street_address || ''
         });
-
-        if (addressData.current_country) {
-          handleCountryChange(addressData.current_country, 'current', addressData.current_state);
-        }
-        if (addressData.permanent_country) {
-          handleCountryChange(addressData.permanent_country, 'permanent', addressData.permanent_state);
-        }
 
         setIsEditing(true);
       }
@@ -486,8 +493,6 @@ export const StaffAddressInfo: React.FC = () => {
     
     if (addressType === 'current') {
       setCurrentCities(cities);
-      setCurrentSuburbs([]);
-      setCurrentPostalCodes([]);
       setFormData(prev => ({
         ...prev,
         currentState: stateCode,
@@ -497,8 +502,6 @@ export const StaffAddressInfo: React.FC = () => {
       }));
     } else {
       setPermanentCities(cities);
-      setPermanentSuburbs([]);
-      setPermanentPostalCodes([]);
       setFormData(prev => ({
         ...prev,
         permanentState: stateCode,
@@ -509,11 +512,8 @@ export const StaffAddressInfo: React.FC = () => {
     }
   };
   
-  // Handle city change and load suburbs from database
-  const handleCityChange = async (cityName: string, addressType: 'current' | 'permanent') => {
-    const countryCode = addressType === 'current' ? formData.currentCountry : formData.permanentCountry;
-    const stateCode = addressType === 'current' ? formData.currentState : formData.permanentState;
-    
+  // Handle city changes and clear dependent address fields
+  const handleCityChange = (cityName: string, addressType: 'current' | 'permanent') => {
     if (addressType === 'current') {
       setFormData(prev => ({
         ...prev,
@@ -529,176 +529,70 @@ export const StaffAddressInfo: React.FC = () => {
         permanentPostalCode: ''
       }));
     }
-    
-    // Fetch unique city names from database to use as suburbs
-    // Note: GeoNames postal codes don't have a separate suburb field,
-    // so we use distinct city names for the selected state
-    try {
-      const { data, error } = await supabase
-        .from('postal_codes')
-        .select('city_name')
-        .eq('country_code', countryCode)
-        .eq('state_code', stateCode)
-        .order('city_name');
-      
-      if (!error && data && data.length > 0) {
-        // Get unique city names
-        const uniqueCities = [...new Set(data.map(item => item.city_name))].sort((a, b) => (a || '').localeCompare(b || ''));
-        
-        if (addressType === 'current') {
-          setCurrentSuburbs(uniqueCities);
-          setCurrentPostalCodes([]);
-        } else {
-          setPermanentSuburbs(uniqueCities);
-          setPermanentPostalCodes([]);
-        }
-      } else {
-        // Fallback to generic area names if no data found
-        const defaultSuburbs = ['City Center', 'North Area', 'South Area', 'East Area', 'West Area'];
-        if (addressType === 'current') {
-          setCurrentSuburbs(defaultSuburbs);
-        } else {
-          setPermanentSuburbs(defaultSuburbs);
-        }
-      }
-    } catch (err) {
-      console.error('Error loading suburbs:', err);
-      // Fallback to generic area names on error
-      const defaultSuburbs = ['City Center', 'East Area', 'North Area', 'South Area', 'West Area'];
-      if (addressType === 'current') {
-        setCurrentSuburbs(defaultSuburbs);
-      } else {
-        setPermanentSuburbs(defaultSuburbs);
-      }
-    }
-  };
-  
-  // Handle suburb change and load postal codes from database
-  const handleSuburbChange = async (suburb: string, addressType: 'current' | 'permanent') => {
-    const countryCode = addressType === 'current' ? formData.currentCountry : formData.permanentCountry;
-    const stateCode = addressType === 'current' ? formData.currentState : formData.permanentState;
-    
-    if (addressType === 'current') {
-      setFormData(prev => ({
-        ...prev,
-        currentSuburb: suburb,
-        currentPostalCode: ''
-      }));
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        permanentSuburb: suburb,
-        permanentPostalCode: ''
-      }));
-    }
-    
-    // Fetch postal codes from database for the selected suburb (city_name)
-    try {
-      const { data, error } = await supabase
-        .from('postal_codes')
-        .select('postal_code')
-        .eq('country_code', countryCode)
-        .eq('state_code', stateCode)
-        .eq('city_name', suburb)
-        .order('postal_code');
-      
-      if (!error && data && data.length > 0) {
-        const codes = data.map(item => item.postal_code);
-        if (addressType === 'current') {
-          setCurrentPostalCodes(codes);
-        } else {
-          setPermanentPostalCodes(codes);
-        }
-      } else {
-        // Fallback to sample postal codes if none found
-        const sampleCodes = ['00000', '10001', '20002', '30003'];
-        if (addressType === 'current') {
-          setCurrentPostalCodes(sampleCodes);
-        } else {
-          setPermanentPostalCodes(sampleCodes);
-        }
-      }
-    } catch (err) {
-      console.error('Error loading postal codes:', err);
-      // Set fallback codes on error
-      const sampleCodes = ['00000', '10001', '20002', '30003'];
-      if (addressType === 'current') {
-        setCurrentPostalCodes(sampleCodes);
-      } else {
-        setPermanentPostalCodes(sampleCodes);
-      }
-    }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+
+  const handleSubmit = async (e: React.FormEvent): Promise<boolean> => {
     e.preventDefault();
 
     if (!staffId) {
       setError('Staff ID not found. Please complete Basic Registration Info first.');
-      return;
+      return false;
     }
 
     setLoading(true);
     setError('');
     setSuccess('');
 
+    const addressData = {
+      current_country: formData.currentCountry || null,
+      current_state: formData.currentState || null,
+      current_city: formData.currentCity || null,
+      current_suburb: formData.currentSuburb || null,
+      current_postal_code: formData.currentPostalCode || null,
+      current_street_address: formData.currentStreetAddress || null,
+      permanent_country: formData.permanentCountry || null,
+      permanent_state: formData.permanentState || null,
+      permanent_city: formData.permanentCity || null,
+      permanent_suburb: formData.permanentSuburb || null,
+      permanent_postal_code: formData.permanentPostalCode || null,
+      permanent_street_address: formData.permanentStreetAddress || null
+    };
+
     try {
       if (isEditing) {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('02_admin_staff_2_address')
-          .update({
-            current_country: formData.currentCountry || null,
-            current_state: formData.currentState || null,
-            current_city: formData.currentCity || null,
-            current_suburb: formData.currentSuburb || null,
-            current_postal_code: formData.currentPostalCode || null,
-            current_street_address: formData.currentStreetAddress || null,
-            permanent_country: formData.permanentCountry || null,
-            permanent_state: formData.permanentState || null,
-            permanent_city: formData.permanentCity || null,
-            permanent_suburb: formData.permanentSuburb || null,
-            permanent_postal_code: formData.permanentPostalCode || null,
-            permanent_street_address: formData.permanentStreetAddress || null
-          })
-          .eq('staff_id', staffId);
+          .update(addressData)
+          .eq('staff_id', staffId)
+          .select('address_id');
         if (error) throw new Error(error.message || 'Failed to update address information');
+        if (!data?.length) throw new Error('No address record was found for this staff member to update.');
       } else {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('02_admin_staff_2_address')
-          .insert([{ 
-            staff_id: staffId,
-            current_country: formData.currentCountry || null,
-            current_state: formData.currentState || null,
-            current_city: formData.currentCity || null,
-            current_suburb: formData.currentSuburb || null,
-            current_postal_code: formData.currentPostalCode || null,
-            current_street_address: formData.currentStreetAddress || null,
-            permanent_country: formData.permanentCountry || null,
-            permanent_state: formData.permanentState || null,
-            permanent_city: formData.permanentCity || null,
-            permanent_suburb: formData.permanentSuburb || null,
-            permanent_postal_code: formData.permanentPostalCode || null,
-            permanent_street_address: formData.permanentStreetAddress || null
-          }]);
+          .insert([{ staff_id: staffId, ...addressData }])
+          .select('address_id')
+          .single();
         if (error) throw new Error(error.message || 'Failed to save address information');
+        if (!data) throw new Error('The address record was not saved.');
       }
 
       setSuccess(isEditing ? 'Address information updated successfully!' : 'Address information saved successfully!');
-      if (!isEditing) {
-        setIsEditing(true);
-      }
+      setIsEditing(true);
+      return true;
     } catch (error: any) {
       setError(error.message || 'An error occurred while saving address information');
+      return false;
     } finally {
       setLoading(false);
     }
   };
 
   const handleSaveAndNext = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await handleSubmit(e);
-    
-    if (!error) {
+    const saved = await handleSubmit(e);
+
+    if (saved) {
       setTimeout(() => {
         navigate('/admin/register/staff/document-expiry');
       }, 1500);
@@ -727,12 +621,8 @@ export const StaffAddressInfo: React.FC = () => {
     });
     setCurrentStates([]);
     setCurrentCities([]);
-    setCurrentSuburbs([]);
-    setCurrentPostalCodes([]);
     setPermanentStates([]);
     setPermanentCities([]);
-    setPermanentSuburbs([]);
-    setPermanentPostalCodes([]);
     setFormKey(k => k + 1);
   };
 
@@ -841,38 +731,26 @@ export const StaffAddressInfo: React.FC = () => {
               
               <FieldColumn style={{ marginBottom: '15px' }}>
                 <Label htmlFor="currentSuburb">Suburb</Label>
-                <Select
+                <TextInput
                   id="currentSuburb"
                   name="currentSuburb"
                   value={formData.currentSuburb}
-                  onChange={(e) => handleSuburbChange(e.target.value, 'current')}
+                  onChange={handleInputChange}
+                  placeholder="Enter suburb"
                   disabled={!basicInfoCompleted || !formData.currentCity}
-                >
-                  <option value="">Select Suburb</option>
-                  {currentSuburbs.map((suburb) => (
-                    <option key={suburb} value={suburb}>
-                      {suburb}
-                    </option>
-                  ))}
-                </Select>
+                />
               </FieldColumn>
               
               <FieldColumn style={{ marginBottom: '15px' }}>
                 <Label htmlFor="currentPostalCode">Postal Code</Label>
-                <Select
+                <TextInput
                   id="currentPostalCode"
                   name="currentPostalCode"
                   value={formData.currentPostalCode}
                   onChange={handleInputChange}
-                  disabled={!basicInfoCompleted || !formData.currentSuburb}
-                >
-                  <option value="">Select Postal Code</option>
-                  {currentPostalCodes.map((code) => (
-                    <option key={code} value={code}>
-                      {code}
-                    </option>
-                  ))}
-                </Select>
+                  placeholder="Enter postal code"
+                  disabled={!basicInfoCompleted || !formData.currentCity}
+                />
               </FieldColumn>
               
               <FieldColumn style={{ marginBottom: '15px' }}>
@@ -948,38 +826,26 @@ export const StaffAddressInfo: React.FC = () => {
               
               <FieldColumn style={{ marginBottom: '15px' }}>
                 <Label htmlFor="permanentSuburb">Suburb</Label>
-                <Select
+                <TextInput
                   id="permanentSuburb"
                   name="permanentSuburb"
                   value={formData.permanentSuburb}
-                  onChange={(e) => handleSuburbChange(e.target.value, 'permanent')}
+                  onChange={handleInputChange}
+                  placeholder="Enter suburb"
                   disabled={!basicInfoCompleted || !formData.permanentCity}
-                >
-                  <option value="">Select Suburb</option>
-                  {permanentSuburbs.map((suburb) => (
-                    <option key={suburb} value={suburb}>
-                      {suburb}
-                    </option>
-                  ))}
-                </Select>
+                />
               </FieldColumn>
               
               <FieldColumn style={{ marginBottom: '15px' }}>
                 <Label htmlFor="permanentPostalCode">Postal Code</Label>
-                <Select
+                <TextInput
                   id="permanentPostalCode"
                   name="permanentPostalCode"
                   value={formData.permanentPostalCode}
                   onChange={handleInputChange}
-                  disabled={!basicInfoCompleted || !formData.permanentSuburb}
-                >
-                  <option value="">Select Postal Code</option>
-                  {permanentPostalCodes.map((code) => (
-                    <option key={code} value={code}>
-                      {code}
-                    </option>
-                  ))}
-                </Select>
+                  placeholder="Enter postal code"
+                  disabled={!basicInfoCompleted || !formData.permanentCity}
+                />
               </FieldColumn>
               
               <FieldColumn style={{ marginBottom: '15px' }}>

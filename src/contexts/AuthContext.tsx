@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode , useCallback} from 'react';
+import { createContext, useContext, useEffect, useState, useRef, ReactNode , useCallback} from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { getSupabaseClient, isSupabaseFallback, resetSupabaseClient } from '../lib/supabase';
 import { formatDateTimeReadable } from '../lib/utils';
@@ -233,14 +233,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
+  const profileLoadingRef = useRef(false);
 
   // Function to load user profile
   const loadUserProfile = useCallback(async (currentUser: User, forceReload = false) => {
-    if (profileLoading && !forceReload) {
+    if (profileLoadingRef.current && !forceReload) {
       return;
     }
-    
+
     try {
+      profileLoadingRef.current = true;
       setProfileLoading(true);
       const profile = await profileService.getUserProfile();
       if (profile) {
@@ -289,9 +291,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       };
       setUserProfile(fallbackProfile);
     } finally {
+      profileLoadingRef.current = false;
       setProfileLoading(false);
     }
-  }, [profileLoading]);
+  }, []);
 
   // Load user and profile on mount (one-time check)
   useEffect(() => {
