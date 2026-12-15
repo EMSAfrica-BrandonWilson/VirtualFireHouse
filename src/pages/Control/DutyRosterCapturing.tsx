@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
-import { formatDateTime, formatDateTimeReadable } from '../../lib/utils';
 import { getRoleIndex } from '../../utils/pdfReportHelper';
 
 const MainContent = styled.main`
@@ -216,12 +215,7 @@ const ShiftSelect = styled.select`
   }
 `;
 
-const SectionTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin: 0;
-`;
+
 
 const ClearModalOverlay = styled.div<{ $isOpen: boolean }>`
   display: ${props => props.$isOpen ? 'flex' : 'none'};
@@ -245,182 +239,40 @@ const ClearModalBox = styled.div`
   padding: 22px;
 `;
 
-const FormGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 20px;
-  margin-top: 20px;
-`;
 
-const FormField = styled.div`
-  display: flex;
-  flex-direction: column;
-`;
 
-const Label = styled.label`
-  font-weight: bold;
-  color: #1177BB;
-  margin-bottom: 8px;
-  font-size: 1rem;
-`;
 
-const Input = styled.input`
-  padding: 12px 15px;
-  border: 2px solid #e0e0e0;
-  border-radius: 6px;
-  font-size: 1rem;
-  color: #333;
-  background: white;
-  transition: all 0.3s ease;
-  
-  &:focus {
-    outline: none;
-    border-color: #FF9900;
-    box-shadow: 0 0 6px rgba(255, 153, 0, 0.4);
-  }
-  
-  &:hover {
-    border-color: #1177BB;
-  }
-`;
 
-const Select = styled.select`
-  padding: 12px 15px;
-  border: 2px solid #e0e0e0;
-  border-radius: 6px;
-  font-size: 1rem;
-  color: #333;
-  background: white;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  
-  &:focus {
-    outline: none;
-    border-color: #FF9900;
-    box-shadow: 0 0 6px rgba(255, 153, 0, 0.4);
-  }
-  
-  &:hover {
-    border-color: #1177BB;
-  }
-`;
 
-const TextArea = styled.textarea`
-  padding: 12px 15px;
-  border: 2px solid #e0e0e0;
-  border-radius: 6px;
-  font-size: 1rem;
-  color: #333;
-  background: white;
-  resize: vertical;
-  min-height: 100px;
-  font-family: inherit;
-  transition: all 0.3s ease;
-  
-  &:focus {
-    outline: none;
-    border-color: #FF9900;
-    box-shadow: 0 0 6px rgba(255, 153, 0, 0.4);
-  }
-  
-  &:hover {
-    border-color: #1177BB;
-  }
-`;
 
-const ButtonGroup = styled.div`
-  display: flex;
-  gap: 15px;
-  margin-top: 30px;
-  flex-wrap: wrap;
-`;
 
-const Button = styled.button<{ variant?: 'primary' | 'secondary' | 'danger' }>`
-  padding: 12px 24px;
-  border: none;
-  border-radius: 6px;
-  font-size: 1rem;
-  font-weight: bold;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  
-  ${props => props.variant === 'primary' && `
-    background-color: #FF9900;
-    color: white;
-    
-    &:hover {
-      background-color: #e68800;
-      transform: translateY(-1px);
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-    }
-  `}
-  
-  ${props => props.variant === 'secondary' && `
-    background-color: #6c757d;
-    color: white;
-    
-    &:hover {
-      background-color: #545b62;
-      transform: translateY(-1px);
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-    }
-  `}
-  
-  ${props => props.variant === 'danger' && `
-    background-color: #dc3545;
-    color: white;
-    
-    &:hover {
-      background-color: #c82333;
-      transform: translateY(-1px);
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-    }
-  `}
-  
-  &:active {
-    transform: translateY(0);
-  }
-`;
 
-const StaffTable = styled.table`
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 20px;
-  background: white;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-`;
 
-const StaffTableHeader = styled.th`
-  background: #1177BB;
-  color: white;
-  padding: 12px;
-  text-align: left;
-  font-weight: bold;
-  font-size: 1rem;
-  border-bottom: 2px solid #0e5a8a;
-`;
 
-const StaffTableCell = styled.td`
-  padding: 12px;
-  border-bottom: 1px solid #e0e0e0;
-  font-size: 0.95rem;
-  color: #333;
-`;
 
-const StaffTableRow = styled.tr`
-  &:nth-child(even) {
-    background: #f8f9fa;
-  }
-  
-  &:hover {
-    background: #e3f2fd;
-  }
-`;
+
+
+
+
+
+
+
+
+
+
+
+
+
+const STATION_ORDER_MAP = new Map([
+  'main fire station',
+  'sub fire station 1',
+  'sub fire station 2',
+  'sub fire station 3',
+  'medic tango'
+].map((name, index) => [name, index]));
 
 export const DutyRosterCapturing: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('duty-roster-capturing', '/images/ControlRoom.png');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedFireStation, setSelectedFireStation] = useState<string>('All Stations');
@@ -445,16 +297,6 @@ export const DutyRosterCapturing: React.FC = () => {
   // State to track staff selections across all dropdowns
   const [staffSelections, setStaffSelections] = useState<{[key: string]: string}>({});
 
-  // Station ordering as per StaffReportBlueShift
-  const stationOrderList = [
-    'main fire station',
-    'sub fire station 1',
-    'sub fire station 2', 
-    'sub fire station 3',
-    'medic tango'
-  ];
-  const stationOrderMap = new Map(stationOrderList.map((name, idx) => [name, idx]));
-  
   // Rank formatting function from StaffReportBlueShift
   const formatRankName = (name?: string): string => {
     if (!name) return '-';
@@ -468,31 +310,10 @@ export const DutyRosterCapturing: React.FC = () => {
 
   // Station ordering helpers from StaffReportBlueShift
   const normalizeStation = (name?: string) => (name || '').toLowerCase().replace(/\./g, '').trim();
-  const getStationIndex = (name?: string) => {
+  const getStationIndex = useCallback((name?: string) => {
     const key = normalizeStation(name);
-    return stationOrderMap.has(key) ? (stationOrderMap.get(key) as number) : 9999;
-  };
-
-  useEffect(() => {
-    console.log('Initial data loading triggered...');
-    console.log('Current fireStations before load:', fireStations.length);
-    loadFireStations();
-    loadOperationalShifts();
-    loadVehicles();
-    loadStaffMembers(); // No station parameter needed
-    loadOICMembers();
-    loadCrew2Members();
-    loadCrew1Members();
-    loadDriverMembers();
-  }, [selectedDate]);
-
-  // Reload vehicles when selected date changes since vehicle assignments are date-specific
-  useEffect(() => {
-    console.log('Selected date changed to:', selectedDate, '- reloading vehicles');
-    loadVehicles();
-    // Clear vehicle selections when date changes since available vehicles may change
-    setVehicleSelections({});
-  }, [selectedDate]);
+    return STATION_ORDER_MAP.has(key) ? (STATION_ORDER_MAP.get(key) as number) : 9999;
+  }, []);
 
   // Clear vehicle selections when fire station changes since available vehicles may change
   useEffect(() => {
@@ -505,18 +326,6 @@ export const DutyRosterCapturing: React.FC = () => {
     // Clear staff selections when station changes (but staff data remains the same since filtering is only by shift)
     setStaffSelections({});
   }, [selectedFireStation]);
-
-  // Reload staff when shift changes since shift dropdown filters staff
-  useEffect(() => {
-    console.log('Shift changed to:', selectedShift, '- reloading staff');
-    loadStaffMembers();
-    loadOICMembers();
-    loadDriverMembers();
-    loadCrew1Members();
-    loadCrew2Members();
-    // Clear staff selections when shift changes since available staff may change
-    setStaffSelections({});
-  }, [selectedShift]);
 
   // Monitor fire stations loading
   useEffect(() => {
@@ -582,7 +391,7 @@ export const DutyRosterCapturing: React.FC = () => {
     return result;
   };
 
-  const loadCrew2Members = async () => {
+  const loadCrew2Members = useCallback(async () => {
     try {
       let selectedShiftId = null;
       if (selectedShift !== 'All Shifts') {
@@ -606,7 +415,7 @@ export const DutyRosterCapturing: React.FC = () => {
         query = query.eq('operational_shift_id', selectedShiftId);
       }
 
-      const { data: rows, error: err } = await query;
+      const { data: rows, error: _err } = await query;
       
       const transformed = (rows || []).map((row: any) => ({
         staff_id: String(row?.staff_id ?? row?.id ?? ''),
@@ -618,9 +427,9 @@ export const DutyRosterCapturing: React.FC = () => {
       console.error('Error loading Crew2 members:', err);
       setCrew2Members([]);
     }
-  };
+  }, [selectedShift]);
 
-  const loadCrew1Members = async () => {
+  const loadCrew1Members = useCallback(async () => {
     try {
       let selectedShiftId = null;
       if (selectedShift !== 'All Shifts') {
@@ -644,7 +453,7 @@ export const DutyRosterCapturing: React.FC = () => {
         query = query.eq('operational_shift_id', selectedShiftId);
       }
 
-      const { data: rows, error: err } = await query;
+      const { data: rows, error: _err } = await query;
       
       const transformed = (rows || []).map((row: any) => ({
         staff_id: String(row?.staff_id ?? row?.id ?? ''),
@@ -656,9 +465,9 @@ export const DutyRosterCapturing: React.FC = () => {
       console.error('Error loading Crew1 members:', err);
       setCrew1Members([]);
     }
-  };
+  }, [selectedShift]);
 
-  const loadDriverMembers = async () => {
+  const loadDriverMembers = useCallback(async () => {
     try {
       let selectedShiftId = null;
       if (selectedShift !== 'All Shifts') {
@@ -685,7 +494,7 @@ export const DutyRosterCapturing: React.FC = () => {
         query = query.eq('operational_shift_id', selectedShiftId);
       }
 
-      const { data: rows, error: err } = await query;
+      const { data: rows, error: _err } = await query;
 
       const transformed = (rows || []).map((row: any) => ({
         staff_id: String(row?.staff_id ?? row?.id ?? ''),
@@ -699,14 +508,10 @@ export const DutyRosterCapturing: React.FC = () => {
       console.error('Error loading Driver members:', err);
       setDriverMembers([]);
     }
-  };
+  }, [selectedShift]);
 
   // Get fire station ID by name
-  const getFireStationIdByName = (stationName: string): number | null => {
-    if (stationName === 'All Stations') return null;
-    const station = fireStations.find(s => s.fire_station_name === stationName || s.station_name === stationName);
-    return station?.id || null;
-  };
+  
 
   // Handle vehicle selection changes
   const handleVehicleSelection = (dropdownId: string, value: string) => {
@@ -744,7 +549,7 @@ export const DutyRosterCapturing: React.FC = () => {
     }));
   };
 
-  const loadFireStations = async () => {
+  const loadFireStations = useCallback(async () => {
     try {
       console.log('Loading fire stations from table 02_admin_register_fd3_stations...');
       console.log('Current fireStations state before load:', fireStations.length);
@@ -772,7 +577,7 @@ export const DutyRosterCapturing: React.FC = () => {
     } catch (error) {
       console.error('Error loading fire stations:', error);
     }
-  };
+  }, [fireStations]);
 
   const loadOperationalShifts = async () => {
     try {
@@ -796,7 +601,7 @@ export const DutyRosterCapturing: React.FC = () => {
     }
   };
 
-  const loadVehicles = async () => {
+  const loadVehicles = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('03_ecc_02_duty_roster_01_station_assignments')
@@ -824,9 +629,17 @@ export const DutyRosterCapturing: React.FC = () => {
       console.error('Error loading vehicles:', error);
       console.error('Full error stack:', error);
     }
-  };
+  }, [selectedDate]);
 
-  const loadStaffMembers = async () => {
+  // Reload vehicles when selected date changes since vehicle assignments are date-specific
+  useEffect(() => {
+    console.log('Selected date changed to:', selectedDate, '- reloading vehicles');
+    loadVehicles();
+    // Clear vehicle selections when date changes since available vehicles may change
+    setVehicleSelections({});
+  }, [selectedDate, loadVehicles]);
+
+  const loadStaffMembers = useCallback(async () => {
     try {
       console.log('Loading staff members from staff_basic_info table...');
       console.log('Current selectedShift:', selectedShift);
@@ -1013,9 +826,9 @@ export const DutyRosterCapturing: React.FC = () => {
     } catch (error) {
       console.error('Error loading staff members:', error);
     }
-  };
+  }, [selectedShift, getStationIndex]);
 
-  const loadOICMembers = async () => {
+  const loadOICMembers = useCallback(async () => {
     try {
       let selectedShiftId = null;
       if (selectedShift !== 'All Shifts') {
@@ -1038,7 +851,7 @@ export const DutyRosterCapturing: React.FC = () => {
         query = query.eq('operational_shift_id', selectedShiftId);
       }
 
-      const { data, error } = await query;
+      const { data, error: _error } = await query;
       
       let rows = data || [];
       
@@ -1051,7 +864,32 @@ export const DutyRosterCapturing: React.FC = () => {
       console.error('Error loading OIC members:', err);
       setOICMembers([]);
     }
-  };
+  }, [selectedShift]);
+
+  // Reload staff when shift changes since shift dropdown filters staff
+  useEffect(() => {
+    console.log('Shift changed to:', selectedShift, '- reloading staff');
+    loadStaffMembers();
+    loadOICMembers();
+    loadDriverMembers();
+    loadCrew1Members();
+    loadCrew2Members();
+    // Clear staff selections when shift changes since available staff may change
+    setStaffSelections({});
+  }, [selectedShift, loadCrew1Members, loadCrew2Members, loadDriverMembers, loadOICMembers, loadStaffMembers]);
+
+  useEffect(() => {
+    console.log('Initial data loading triggered...');
+    console.log('Current fireStations before load:', fireStations.length);
+    loadFireStations();
+    loadOperationalShifts();
+    loadVehicles();
+    loadStaffMembers(); // No station parameter needed
+    loadOICMembers();
+    loadCrew2Members();
+    loadCrew1Members();
+    loadDriverMembers();
+  }, [selectedDate, fireStations.length, loadCrew1Members, loadCrew2Members, loadDriverMembers, loadFireStations, loadOICMembers, loadStaffMembers, loadVehicles]);
 
   // Removed loadRosterData, handleDelete, and getStatusBadgeStyle functions since the second form was removed
 

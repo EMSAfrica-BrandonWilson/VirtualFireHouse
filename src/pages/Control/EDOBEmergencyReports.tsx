@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
-import { formatDateTime, formatDateTimeReadable, formatIncidentTag, formatIncidentTagFromEntry } from '../../lib/utils';
+import { formatDateTime } from '../../lib/utils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF, applyFinalPageNumbers, cleanupTrailingBlankPages } from '../../utils/pdfReportHelper';
@@ -11,15 +11,9 @@ import { getCompanyLogo } from '../../utils/companyLogo';
 
 // Display date/time directly since incident data is stored in local Saudi Arabian time (UTC+3)
 // Updated: Font consistency and incident number wrapping implemented 2025-11-03 14:34:17
-const formatDate = (dateStr: string) => {
-  if (!dateStr) return '';
-  return dateStr; // Return as-is since it's already local date
-};
 
-const formatTime = (timeStr: string) => {
-  if (!timeStr) return '';
-  return timeStr; // Return as-is since it's already local time
-};
+
+
 
 // Define EDOBEntry type
 interface EDOBEntry {
@@ -97,12 +91,7 @@ const Title = styled.h1`
   margin-bottom: 10px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+
 
 const Divider = styled.hr`
   width: 100%;
@@ -153,21 +142,9 @@ const FilterContainer = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const FormHeading = styled.h3`
-  font-size: 1.2rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin: 0 0 15px 0;
-  width: 100%;
-`;
 
-const ControlRow = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 20px;
-  gap: 15px;
-`;
+
+
 
 const LeftControls = styled.div`
   display: flex;
@@ -202,10 +179,7 @@ const RecordCountContainer = styled.div`
   gap: 5px;
 `;
 
-const RecordCountActions = styled.div`
-  display: flex;
-  align-items: flex-end;
-`;
+
 
 
 
@@ -222,20 +196,7 @@ const FilterLabel = styled.label`
   margin-bottom: 3px;
 `;
 
-const FilterSelect = styled.select`
-  padding: 8px 12px;
-  border: 2px solid #4caf50;
-  border-radius: 4px;
-  font-size: 0.95rem;
-  background: white;
-  cursor: pointer;
-  min-width: 150px;
-  
-  &:focus {
-    outline: none;
-    border-color: #FF9900;
-  }
-`;
+
 
 const FilterInput = styled.input`
   padding: 8px 12px;
@@ -461,51 +422,13 @@ const IncidentBadge = styled.span<{ type: string; color?: string }>`
   margin-right: 10px;
 `;
 
-const ReportCard = styled.div`
-  background: #f8f9fa;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 20px;
-  
-  &:hover {
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-    transition: box-shadow 0.3s ease;
-  }
-`;
 
-const ReportTitle = styled.h3`
-  color: #1177BB;
-  font-size: 1.3rem;
-  margin-bottom: 10px;
-`;
 
-const ReportDescription = styled.p`
-  color: #666;
-  font-size: 1rem;
-  line-height: 1.6;
-  margin-bottom: 15px;
-`;
 
-const ReportButton = styled.button`
-  background: #1177BB;
-  color: white;
-  padding: 10px 20px;
-  border: none;
-  border-radius: 4px;
-  font-size: 16px;
-  font-weight: bold;
-  cursor: pointer;
-  
-  &:hover {
-    background: #0e5a8a;
-  }
-  
-  &:disabled {
-    background: #ccc;
-    cursor: not-allowed;
-  }
-`;
+
+
+
+
 
 export const EDOBEmergencyReports: React.FC = () => {
   const navigate = useNavigate();
@@ -579,7 +502,7 @@ export const EDOBEmergencyReports: React.FC = () => {
   // Improved normalization to handle various formats (underscores, spaces, casing)
   const canonicalKey = (s: string) => String(s || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
 
-  const loadIncidentTypes = async () => {
+  const loadIncidentTypes = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('03_ecc_01_edob_02_incident_types')
@@ -626,7 +549,7 @@ export const EDOBEmergencyReports: React.FC = () => {
     } catch (err) {
       console.error('Failed to load incident types:', err);
     }
-  };
+  }, []);
   
   // Load entries from database
   const loadEntries = async () => {
@@ -657,28 +580,10 @@ export const EDOBEmergencyReports: React.FC = () => {
     }
   };
 
-  const loadEntriesByDate = async (date: string) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const { data, error } = await supabase
-        .from('03_ecc_01_edob_01_entries')
-        .select('*')
-        .eq('incident_date', date)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      setEntries(data || []);
-      setFilteredEntries(data || []);
-    } catch (err) {
-      console.error('Failed to load eDOB entries by date:', err);
-      setError('Failed to load eDOB entries. Please try again later.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  
   
   // Filter entries based on selected filters
-  const filterEntries = (primaryFilter: string, typeFilter: string, reporterFilter: string, locationFilter: string, incidentNumberFilter: string, dateFilter: string) => {
+  const filterEntries = useCallback((primaryFilter: string, typeFilter: string, reporterFilter: string, locationFilter: string, incidentNumberFilter: string, dateFilter: string) => {
     let filtered = entries;
     
     if (selectedPrimaryIncidents.length > 0) {
@@ -748,28 +653,10 @@ export const EDOBEmergencyReports: React.FC = () => {
     }
     
     setFilteredEntries(filtered);
-  };
+  }, [dailyBriefDateTime, entries, incidentTypeMap, selectedLocations, selectedPrimaryIncidents, selectedSecondaryIncidents]);
   
   // Handle filter changes
-  const handlePrimaryIncidentChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value;
-    setPrimaryIncidentFilter(value);
-    setSelectedPrimaryIncidents([]);
-    
-    // Reset secondary incident filter if it's no longer valid for the selected primary incident
-    const filteredSecondaryTypes = value && value !== 'All Primary Incidents'
-      ? incidentTypes.filter(type => type.incident_types === value)
-      : incidentTypes;
-    
-    const isCurrentSecondaryValid = !incidentTypeFilter || 
-      incidentTypeFilter === 'All Secondary Incidents' || 
-      filteredSecondaryTypes.some(type => type.name === incidentTypeFilter);
-    
-    const newSecondaryFilter = isCurrentSecondaryValid ? incidentTypeFilter : '';
-    setIncidentTypeFilter(newSecondaryFilter);
-    
-    filterEntries(value, newSecondaryFilter, reportedByFilter, locationFilter, incidentNumberFilter, dateFilter);
-  };
+  
 
   const togglePrimaryIncidentSelection = (name: string) => {
     setSelectedPrimaryIncidents(prev => {
@@ -804,7 +691,7 @@ export const EDOBEmergencyReports: React.FC = () => {
 
   useEffect(() => {
     filterEntries(primaryIncidentFilter, incidentTypeFilter, reportedByFilter, locationFilter, incidentNumberFilter, dateFilter);
-  }, [selectedPrimaryIncidents]);
+  }, [selectedPrimaryIncidents, dateFilter, filterEntries, incidentNumberFilter, incidentTypeFilter, locationFilter, primaryIncidentFilter, reportedByFilter]);
 
   useEffect(() => {
     if (!secondaryDropdownOpen) return;
@@ -819,7 +706,7 @@ export const EDOBEmergencyReports: React.FC = () => {
 
   useEffect(() => {
     filterEntries(primaryIncidentFilter, incidentTypeFilter, reportedByFilter, locationFilter, incidentNumberFilter, dateFilter);
-  }, [selectedSecondaryIncidents]);
+  }, [selectedSecondaryIncidents, dateFilter, filterEntries, incidentNumberFilter, incidentTypeFilter, locationFilter, primaryIncidentFilter, reportedByFilter]);
 
   useEffect(() => {
     if (!locationDropdownOpen) return;
@@ -834,7 +721,7 @@ export const EDOBEmergencyReports: React.FC = () => {
 
   useEffect(() => {
     filterEntries(primaryIncidentFilter, incidentTypeFilter, reportedByFilter, locationFilter, incidentNumberFilter, dateFilter);
-  }, [selectedLocations]);
+  }, [selectedLocations, dateFilter, filterEntries, incidentNumberFilter, incidentTypeFilter, locationFilter, primaryIncidentFilter, reportedByFilter]);
 
   const toggleSecondaryIncidentSelection = (name: string) => {
     setSelectedSecondaryIncidents(prev => {
@@ -876,23 +763,11 @@ export const EDOBEmergencyReports: React.FC = () => {
     filterEntries(primaryIncidentFilter, incidentTypeFilter, reportedByFilter, locationFilter, incidentNumberFilter, dateFilter);
   };
   
-  const handleIncidentTypeChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value;
-    setIncidentTypeFilter(value);
-    filterEntries(primaryIncidentFilter, value, reportedByFilter, locationFilter, incidentNumberFilter, dateFilter);
-  };
   
-  const handleReportedByChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value;
-    setReportedByFilter(value);
-    filterEntries(primaryIncidentFilter, incidentTypeFilter, value, locationFilter, incidentNumberFilter, dateFilter);
-  };
   
-  const handleLocationChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value;
-    setLocationFilter(value);
-    filterEntries(primaryIncidentFilter, incidentTypeFilter, reportedByFilter, value, incidentNumberFilter, dateFilter);
-  };
+  
+  
+  
   
   const handleDailyBriefDateTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
@@ -919,53 +794,30 @@ export const EDOBEmergencyReports: React.FC = () => {
       setCurrentPage(1);
       await loadEntries();
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
   
-  const handleIncidentNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setIncidentNumberFilter(value);
-    filterEntries(primaryIncidentFilter, incidentTypeFilter, reportedByFilter, locationFilter, value, dateFilter);
-  };
   
-  const handleDateChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    setDateFilter(value);
-    // Reset other filters to avoid conflicting zero-results after date change
-    setSelectedPrimaryIncidents([]);
-    setSelectedSecondaryIncidents([]);
-    setSelectedLocations([]);
-    setPrimaryIncidentFilter('');
-    setIncidentTypeFilter('');
-    setLocationFilter('');
-    setReportedByFilter('');
-    setIncidentNumberFilter('');
-    setCurrentPage(1);
-    if (value) {
-      await loadEntriesByDate(value);
-    } else {
-      await loadEntries();
-    }
-    filterEntries('', '', '', '', '', value);
-  };
+  
+  
   
   // Load entries and incident types on component mount
   useEffect(() => {
     loadIncidentTypes();
     loadEntries();
-  }, []);
+  }, [loadIncidentTypes]);
   
   // Get unique reporters from entries for dropdown options
-  const uniqueReporters = [...new Set(entries.map(entry => entry.reported_by).filter(Boolean))];
-  const allReportedByOptions = ['All Reporters', ...uniqueReporters];
+  
+  
   
   // Get unique locations from entries for dropdown options
   const uniqueLocations = [...new Set(entries.map(entry => entry.location).filter(Boolean))];
-  const allLocationOptions = ['All Locations', ...uniqueLocations];
+  
   
   // Get unique primary incidents (emergency types) from incident types
   const uniquePrimaryIncidents = [...new Set(incidentTypes.map(type => type.incident_types).filter(Boolean))];
-  const allPrimaryIncidentOptions = ['All Primary Incidents', ...uniquePrimaryIncidents];
+  
   
   // Filter secondary incidents (incident types) based on selected primary incident
   const filteredIncidentTypes = primaryIncidentFilter && primaryIncidentFilter !== 'All Primary Incidents'
@@ -1083,7 +935,7 @@ export const EDOBEmergencyReports: React.FC = () => {
         const [createdDate, createdTime] = created.includes(' ') ? created.split(' ') : ['', ''];
         const fallbackDate = entry.incident_date || createdDate;
         const fallbackTime = entry.incident_time || createdTime;
-        const fallbackNumber = (typeof entry.incident_number === 'number' ? entry.incident_number : undefined) ?? (index + 1);
+        void ((typeof entry.incident_number === 'number' ? entry.incident_number : undefined) ?? (index + 1));
         const seqNum = sequenceMap.get(entry.id) ?? (index + 1);
         const seqStr = String(seqNum).padStart(6,'0').replace(/(\d{3})(\d{3})/, '$1,$2');
         const timeRaw = (fallbackTime || '').split('.')[0];

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect , useCallback} from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { getSupabaseClient } from '../lib/supabase/client';
 
@@ -24,7 +24,7 @@ export const useAdminCheck = (): UseAdminCheckResult => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const checkAdminStatus = async () => {
+  const checkAdminStatus = useCallback(async () => {
     if (!user) {
       setIsAdmin(false);
       setLoading(false);
@@ -76,11 +76,11 @@ export const useAdminCheck = (): UseAdminCheckResult => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     checkAdminStatus();
-  }, [user]);
+  }, [user, checkAdminStatus]);
 
   return {
     isAdmin,

@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
-import jsPDF from 'jspdf';
+import 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFH_A4_P, cleanupTrailingBlankPages, applyFinalPageNumbers, getRoleIndex } from '../../../../utils/pdfReportHelper';
 import { getPDFLogo } from '../../../../utils/companyLogo';
@@ -28,19 +28,9 @@ const PageContainer = styled.div<{ $orientation: 'portrait' | 'landscape' }>`
   }
 `;
 
-const Title = styled.h1`
-  font-size: 2.2rem;
-  color: #FF9900;
-  font-weight: bold;
-  margin-bottom: 10px;
-`;
 
-const Divider = styled.hr`
-  width: 100%;
-  border: 5px solid #FF9900;
-  border-radius: 3px;
-  margin: 15px 0;
-`;
+
+
 
 const Paragraph = styled.p`
   font-size: 125%;
@@ -205,22 +195,7 @@ const StaffTable = styled.table<{ $headerColor: string; $headerTextColor: string
   }
 `;
 
-const EditButton = styled.button`
-  background-color: #ffc107;
-  color: #212529;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-right: 5px;
-  
-  &:hover {
-    background-color: #e0a800;
-  }
-`;
+
 
 const InfoBox = styled.div`
   background-color: #e3f2fd;
@@ -250,6 +225,14 @@ interface Shift {
   id: number;
   shift_name: string;
 }
+
+const STATION_ORDER_MAP = new Map([
+  'main fire station',
+  'sub fire station 1',
+  'sub fire station 2',
+  'sub fire station 3',
+  'medic tango'
+].map((name, index) => [name, index]));
 
 export const StaffReportBlueShift: React.FC = () => {
   const navigate = useNavigate();
@@ -326,29 +309,14 @@ export const StaffReportBlueShift: React.FC = () => {
   };
 
   // Station ordering helpers
-  const stationOrderList = [
-    'main fire station',
-    'sub fire station 1',
-    'sub fire station 2',
-    'sub fire station 3',
-    'medic tango'
-  ];
-  const stationOrderMap = new Map(stationOrderList.map((name, idx) => [name, idx]));
-  const normalizeStation = (name?: string) => (name || '').toLowerCase().replace(/\./g, '').trim();
-  const getStationIndex = (name?: string) => {
-    const key = normalizeStation(name);
-    return stationOrderMap.has(key) ? (stationOrderMap.get(key) as number) : 9999;
-  };
+  const getStationIndex = useCallback((name?: string) => {
+    const key = (name || '').toLowerCase().replace(/\./g, '').trim();
+    return STATION_ORDER_MAP.has(key) ? (STATION_ORDER_MAP.get(key) as number) : 9999;
+  }, []);
 
   useEffect(() => {
     loadShifts();
   }, []);
-
-  useEffect(() => {
-    if (selectedShiftId !== null) {
-      loadStaff();
-    }
-  }, [selectedShiftId]);
 
   const loadShifts = async () => {
     try {
@@ -363,7 +331,7 @@ export const StaffReportBlueShift: React.FC = () => {
 
       // Default selection: use stored default or Blue shift if available
       const storedId = localStorage.getItem('default_shift_id');
-      const storedName = localStorage.getItem('default_shift_name');
+      void (localStorage.getItem('default_shift_name'));
 
       if (storedId) {
         const idNum = parseInt(storedId, 10);
@@ -389,7 +357,7 @@ export const StaffReportBlueShift: React.FC = () => {
     }
   };
 
-  const loadStaff = async () => {
+  const loadStaff = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -517,7 +485,13 @@ export const StaffReportBlueShift: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [getStationIndex, selectedShiftId, selectedShiftName]);
+
+  useEffect(() => {
+    if (selectedShiftId !== null) {
+      loadStaff();
+    }
+  }, [selectedShiftId, loadStaff]);
 
   const handleShiftChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const id = parseInt(e.target.value, 10);
@@ -662,7 +636,7 @@ export const StaffReportBlueShift: React.FC = () => {
       keysToRemove.forEach((key) => {
         const value = sessionStorage.getItem(key);
         if (value && value.startsWith('blob:')) {
-          try { URL.revokeObjectURL(value); } catch {}
+          try { URL.revokeObjectURL(value); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         }
         sessionStorage.removeItem(key);
       });
@@ -683,11 +657,7 @@ export const StaffReportBlueShift: React.FC = () => {
     setCollapsedStations(prev => ({ ...prev, [name]: !prev[name] }));
   };
 
-  const handleEdit = (staffMember: StaffMember) => {
-    sessionStorage.setItem('current_staff_id', staffMember.staff_id.toString());
-    sessionStorage.setItem('current_employee_number', staffMember.employee_number);
-    navigate('/admin/register/staff/basic-info');
-  };
+  
 
   return (
     <MainContent>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import { User } from '@supabase/supabase-js';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
@@ -180,12 +180,7 @@ const SecuritySettings: React.FC<SecuritySettingsProps> = ({ user }) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  useEffect(() => {
-    fetchSecurityPreferences();
-    fetchActiveSessions();
-  }, [user.id]);
-
-  const fetchSecurityPreferences = async () => {
+  const fetchSecurityPreferences = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -208,9 +203,9 @@ const SecuritySettings: React.FC<SecuritySettingsProps> = ({ user }) => {
       console.error('Error fetching security preferences:', error);
       setMessage({ type: 'error', text: 'Failed to load security preferences' });
     }
-  };
+  }, [user.id]);
 
-  const fetchActiveSessions = async () => {
+  const fetchActiveSessions = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('user_sessions')
@@ -234,7 +229,12 @@ const SecuritySettings: React.FC<SecuritySettingsProps> = ({ user }) => {
         is_current: true
       }]);
     }
-  };
+  }, [setSessions, user.id]);
+
+  useEffect(() => {
+    fetchSecurityPreferences();
+    fetchActiveSessions();
+  }, [user.id, fetchActiveSessions, fetchSecurityPreferences]);
 
   const handleToggle = async (setting: keyof SecurityPreferences) => {
     const newPreferences = {

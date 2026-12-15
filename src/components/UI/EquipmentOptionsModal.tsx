@@ -339,7 +339,7 @@ export const EquipmentOptionsModal: React.FC<EquipmentOptionsModalProps> = ({
           } else {
             throw catErr;
           }
-        } catch (fallbackErr: any) {
+        } catch  {
           const { data: catRows2, error: catErr2 } = await supabase
             .from('02_admin_register_fd80_equipment')
             .select('category');
@@ -444,7 +444,7 @@ export const EquipmentOptionsModal: React.FC<EquipmentOptionsModalProps> = ({
               if (error) throw new Error(error.message || 'Failed to create');
               successes.push(name);
             }
-          } catch (err: any) {
+          } catch  {
             setError('Failed to save categories: ensure the categories table exists or add categories via equipment records.');
           }
           } else {
@@ -509,7 +509,7 @@ export const EquipmentOptionsModal: React.FC<EquipmentOptionsModalProps> = ({
                 .insert([{ name: trimmedName }]);
               if (error) throw new Error(error.message || 'Failed to create');
             }
-          } catch (err: any) {
+          } catch  {
             setError('Failed to save category: ensure the categories table exists or add categories via equipment records.');
             setLoading(false);
             return;
@@ -567,7 +567,7 @@ export const EquipmentOptionsModal: React.FC<EquipmentOptionsModalProps> = ({
             .update({ active: !currentActive })
             .eq('id', id);
           if (error) throw new Error(error.message || 'Failed to toggle');
-        } catch (err: any) {
+        } catch  {
           setError('Failed to toggle category: ensure the categories table exists.');
           return;
         }
@@ -601,7 +601,7 @@ export const EquipmentOptionsModal: React.FC<EquipmentOptionsModalProps> = ({
             .delete()
             .eq('id', id);
           if (error) throw new Error(error.message || 'Failed to delete');
-        } catch (err: any) {
+        } catch  {
           setError('Failed to delete category: ensure the categories table exists.');
           return;
         }

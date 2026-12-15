@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect , useCallback} from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 
@@ -28,7 +28,7 @@ export const useUserFireStationMenuItems = (): UserFireStationMenuItemsHook => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchMenuItems = async () => {
+  const fetchMenuItems = useCallback(async () => {
     if (!user) {
       setMenuItems([]);
       setLoading(false);
@@ -93,11 +93,11 @@ export const useUserFireStationMenuItems = (): UserFireStationMenuItemsHook => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     fetchMenuItems();
-  }, [user]);
+  }, [user, fetchMenuItems]);
 
   return {
     menuItems,

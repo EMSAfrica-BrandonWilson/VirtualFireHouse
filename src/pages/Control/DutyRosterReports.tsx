@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { usePageImage } from '../../hooks/usePageImage';
-import { supabase } from '../../lib/supabase';
-import { formatDateTime, formatDateTimeReadable } from '../../lib/utils';
+import '../../lib/supabase';
+import { formatDateTimeReadable } from '../../lib/utils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF } from '../../utils/pdfReportHelper';
@@ -302,7 +302,7 @@ interface RosterEntry {
 }
 
 export const DutyRosterReports: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('duty-roster-reports', '/images/ControlRoom.png');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedShift, setSelectedShift] = useState('all');
@@ -314,10 +314,6 @@ export const DutyRosterReports: React.FC = () => {
   useEffect(() => {
     loadRosterData();
   }, [selectedDate]);
-
-  useEffect(() => {
-    filterEntries();
-  }, [rosterEntries, selectedShift, selectedStation]);
 
   const loadRosterData = async () => {
     try {
@@ -406,7 +402,7 @@ export const DutyRosterReports: React.FC = () => {
     }
   };
 
-  const filterEntries = () => {
+  const filterEntries = useCallback(() => {
     let filtered = rosterEntries;
 
     if (selectedShift !== 'all') {
@@ -418,7 +414,11 @@ export const DutyRosterReports: React.FC = () => {
     }
 
     setFilteredEntries(filtered);
-  };
+  }, [rosterEntries, selectedShift, selectedStation]);
+
+  useEffect(() => {
+    filterEntries();
+  }, [rosterEntries, selectedShift, selectedStation, filterEntries]);
 
   const getStatusBadgeStyle = (status: string) => {
     switch (status) {
@@ -453,7 +453,7 @@ export const DutyRosterReports: React.FC = () => {
       const logoBase64 = await getCompanyLogo();
       
       // Setup VFH A4 standard PDF
-      const vfhSetup = setupVFHStandardPDF({
+      void (setupVFHStandardPDF({
         doc,
         logoBase64: logoBase64 || undefined,
         data: {
@@ -463,7 +463,7 @@ export const DutyRosterReports: React.FC = () => {
           summaryText: `Daily duty roster for ${formatDateTimeReadable(new Date(selectedDate))} - Shift: ${selectedShift === 'all' ? 'All Shifts' : selectedShift} - Station: ${selectedStation === 'all' ? 'All Stations' : selectedStation}`,
           currentUser
         }
-      });
+      }));
 
       // Add title
       doc.setFontSize(16);
@@ -542,7 +542,7 @@ export const DutyRosterReports: React.FC = () => {
         if (logo) {
           doc.addImage(logo, 'PNG', 170, 5, 30, 30);
         }
-      } catch (error) {
+      } catch  {
         console.log('Logo not available');
       }
 

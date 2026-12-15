@@ -98,9 +98,7 @@ const FormGroup = styled.div`
   width: 100%;
 `;
 
-const FormGroupWide = styled(FormGroup)`
-  grid-column: span 2;
-`;
+
 
 const Input = styled.input`
   width: 100%;
@@ -125,23 +123,9 @@ const SelectNarrow = styled(Select)`
   width: 100%;
 `;
 
-const InlineField = styled.div`
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-`;
 
-const InlineFormGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  max-width: 1360px;
-  margin: 12px auto 0;
-  align-items: start;
-  justify-items: stretch;
-  @media (max-width: 1200px) { grid-template-columns: repeat(2, 1fr); }
-  @media (max-width: 640px) { grid-template-columns: 1fr; }
-`;
+
+
 
 const ButtonRow = styled.div`
   display: flex;
@@ -261,7 +245,7 @@ export const IncidentCallDispatching: React.FC = () => {
       const callTaker = localStorage.getItem('vfh_call_taker_id') || '';
       if (override !== '1' && callTaker) {
         setForm(prev => ({ ...prev, dispatcher: callTaker }));
-        try { localStorage.setItem('vfh_dispatcher_id', callTaker); } catch {}
+        try { localStorage.setItem('vfh_dispatcher_id', callTaker); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
     }
   }, [form.dispatcher]);
@@ -334,7 +318,7 @@ export const IncidentCallDispatching: React.FC = () => {
         if (parsed && parsed.shiftOnDuty) {
           setForm(prev => ({ ...prev, shiftOnDuty: parsed.shiftOnDuty }));
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
   }, []);
 
@@ -406,7 +390,7 @@ export const IncidentCallDispatching: React.FC = () => {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) setDispatched(parsed);
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       try {
         const savedForm = localStorage.getItem(storageFormKey(inc));
         if (savedForm) {
@@ -415,7 +399,7 @@ export const IncidentCallDispatching: React.FC = () => {
             setForm(prev => ({ ...prev, ...parsedForm }));
           }
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       reloadDispatchedFromDB(inc);
     }
   }, [form.incidentNumber]);
@@ -425,7 +409,7 @@ export const IncidentCallDispatching: React.FC = () => {
     if (inc) {
       try {
         localStorage.setItem(storageKey(inc), JSON.stringify(dispatched));
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
   }, [dispatched, form.incidentNumber]);
 
@@ -459,7 +443,7 @@ export const IncidentCallDispatching: React.FC = () => {
       };
       try {
         localStorage.setItem(storageFormKey(inc), JSON.stringify(snapshot));
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
   }, [form, form.incidentNumber]);
 
@@ -478,20 +462,9 @@ export const IncidentCallDispatching: React.FC = () => {
     return `${hh}:${mm}`;
   };
 
-  const nextSeq = () => {
-    const key = 'vfh_incident_sequence';
-    const currentRaw = localStorage.getItem(key);
-    const current = currentRaw ? parseInt(currentRaw, 10) : 0;
-    const next = isNaN(current) ? 1 : current + 1;
-    localStorage.setItem(key, String(next));
-    return String(next).padStart(5, '0');
-  };
+  
 
-  const getSelectedStationIds = (): Set<string> => {
-    const current = form.assignedStation ? [form.assignedStation] : [];
-    const dispatchedIds = dispatched.map(d => d.id);
-    return new Set([...current, ...dispatchedIds]);
-  };
+  
 
   // Removed vehicle uniqueness helper as vehicles are not selected here
 
@@ -509,14 +482,7 @@ export const IncidentCallDispatching: React.FC = () => {
     setTimeout(() => focusRef.current?.focus(), 0);
   };
 
-  const onCancel = () => {
-    const key = 'vfh_incident_sequence';
-    const currentRaw = localStorage.getItem(key);
-    const current = currentRaw ? parseInt(currentRaw, 10) : 0;
-    const prev = isNaN(current) ? 0 : Math.max(0, current - 1);
-    localStorage.setItem(key, String(prev));
-    setIsActive(false);
-  };
+  
 
   const onDispatch = async () => {
     const dispatchedStations = dispatched.map(d => ({ station_id: d.id, station_name: d.name, dispatched_time: d.time, vehicle_call_sign: (d as any).vehicle || null }));
@@ -541,7 +507,7 @@ export const IncidentCallDispatching: React.FC = () => {
       const inc = form.incidentNumber || '';
       if (inc) {
         localStorage.setItem('vfh_current_incident_number', inc);
-        try { localStorage.setItem(storageKey(inc), JSON.stringify(dispatched)); } catch {}
+        try { localStorage.setItem(storageKey(inc), JSON.stringify(dispatched)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         try {
           const snapshot = {
             shiftOnDuty: form.shiftOnDuty,
@@ -550,7 +516,7 @@ export const IncidentCallDispatching: React.FC = () => {
             dispatchTime: form.dispatchTime
           };
           localStorage.setItem(storageFormKey(inc), JSON.stringify(snapshot));
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         await reloadDispatchedFromDB(inc);
       }
       alert('Dispatching saved');

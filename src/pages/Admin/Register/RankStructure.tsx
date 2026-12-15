@@ -1,3 +1,4 @@
+import type * as React from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../hooks/usePageImage';
 

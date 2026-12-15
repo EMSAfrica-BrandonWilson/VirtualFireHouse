@@ -64,7 +64,7 @@ import { ECCChecklists } from './pages/Control/ECCChecklists';
 import { ApplianceBayDoors } from './pages/Control/Checklists/ApplianceBayDoors';
 import { TwoWayRadios } from './pages/Control/Checklists/TwoWayRadios';
 import { Telephones } from './pages/Control/Checklists/Telephones';
-import { RefuellingLogBook } from './pages/Control/Checklists/RefuellingLogBook';
+import './pages/Control/Checklists/RefuellingLogBook';
 import { RefuellingLogbookLanding } from './pages/Control/Checklists/RefuellingLogbookLanding';
 import { RefuellingLogbookEntry } from './pages/Control/Checklists/RefuellingLogbookEntry';
 import { RefuellingLogbookRecords } from './pages/Control/Checklists/RefuellingLogbookRecords';

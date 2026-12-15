@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -336,9 +336,25 @@ const ROOM_TYPE_OPTIONS = [
 ];
 
 export const EquipmentRoomManagement: React.FC = () => {
-  const navigate = useNavigate();
-  const { user, userProfile } = useAuth();
   const { isAdmin } = useAdminCheck();
+
+  if (!isAdmin) {
+    return (
+      <MainContent>
+        <div style={{ textAlign: 'center', padding: '50px' }}>
+          <h2>Access Denied</h2>
+          <p>This page requires administrator privileges.</p>
+        </div>
+      </MainContent>
+    );
+  }
+
+  return <EquipmentRoomManagementPage />;
+};
+
+const EquipmentRoomManagementPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { user, userProfile: _userProfile } = useAuth();
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('equipment-room-management', '/images/Equipment.png');
 
   // State Management
@@ -385,29 +401,17 @@ export const EquipmentRoomManagement: React.FC = () => {
   const [editingRoom, setEditingRoom] = useState<string | null>(null);
   const [editingEquipment, setEditingEquipment] = useState<string | null>(null);
 
-  // Access Control Check
-  if (!isAdmin) {
-    return (
-      <MainContent>
-        <div style={{ textAlign: 'center', padding: '50px' }}>
-          <h2>Access Denied</h2>
-          <p>This page requires administrator privileges.</p>
-        </div>
-      </MainContent>
-    );
-  }
-
-  // Load initial data
-  useEffect(() => {
-    loadInitialData();
-  }, []);
-
-  const loadInitialData = async () => {
+  const loadInitialData = useCallback(async () => {
     await Promise.all([
       loadFireStations(),
       loadEquipmentTypes()
     ]);
-  };
+  }, []);
+
+  // Load initial data
+  useEffect(() => {
+    loadInitialData();
+  }, [loadInitialData]);
 
   const loadFireStations = async () => {
     try {
@@ -892,10 +896,10 @@ export const EquipmentRoomManagement: React.FC = () => {
       const totalRooms = rooms.length;
       const totalEquipment = equipment.length;
       const totalValue = equipment.reduce((sum, item) => sum + (item.value_usd || 0), 0);
-      const equipmentByCategory = equipment.reduce((acc, item) => {
+      void (equipment.reduce((acc, item) => {
         acc[item.equipment_category || 'Uncategorized'] = (acc[item.equipment_category || 'Uncategorized'] || 0) + 1;
         return acc;
-      }, {} as Record<string, number>);
+      }, {} as Record<string, number>));
 
       // Convert logo to base64 asynchronously
       let logoBase64 = null;
@@ -982,144 +986,10 @@ export const EquipmentRoomManagement: React.FC = () => {
   }, [activeTab]);
 
   // Room Form Fields
-  const roomFormFields = [
-    {
-      name: 'menu_item_id',
-      label: 'Fire Station Menu Item',
-      type: 'select' as const,
-      required: true,
-      options: menuItems.map(item => ({
-        value: item.id,
-        label: `${item.fire_station_name} - ${item.menu_item_name}`
-      }))
-    },
-    {
-      name: 'room_name',
-      label: 'Room Name',
-      type: 'text' as const,
-      required: true,
-      placeholder: 'Enter room name'
-    },
-    {
-      name: 'room_description',
-      label: 'Room Description',
-      type: 'textarea' as const,
-      placeholder: 'Enter room description'
-    },
-    {
-      name: 'room_type',
-      label: 'Room Type',
-      type: 'select' as const,
-      options: ROOM_TYPE_OPTIONS.map(type => ({ value: type, label: type }))
-    },
-    {
-      name: 'floor_level',
-      label: 'Floor Level',
-      type: 'text' as const,
-      placeholder: 'e.g., Ground Floor, Level 1, Basement'
-    },
-    {
-      name: 'area_sqft',
-      label: 'Area (sq ft)',
-      type: 'number' as const,
-      placeholder: 'Enter area in square feet'
-    }
-  ];
+  
 
   // Equipment Form Fields
-  const equipmentFormFields = [
-    {
-      name: 'room_id',
-      label: 'Room',
-      type: 'select' as const,
-      required: true,
-      options: rooms.map(room => ({
-        value: room.id,
-        label: `${room.fire_station_name} - ${room.room_name}`
-      }))
-    },
-    {
-      name: 'equipment_type_id',
-      label: 'Equipment Type',
-      type: 'select' as const,
-      required: true,
-      options: equipmentTypes.map(type => ({
-        value: type.id,
-        label: `${type.equipment_category || 'General'} - ${type.equipment_type_name}`
-      }))
-    },
-    {
-      name: 'equipment_name',
-      label: 'Equipment Name',
-      type: 'text' as const,
-      required: true,
-      placeholder: 'Enter equipment name'
-    },
-    {
-      name: 'equipment_model',
-      label: 'Model',
-      type: 'text' as const,
-      placeholder: 'Enter equipment model'
-    },
-    {
-      name: 'equipment_serial_number',
-      label: 'Serial Number',
-      type: 'text' as const,
-      placeholder: 'Enter serial number'
-    },
-    {
-      name: 'equipment_manufacturer',
-      label: 'Manufacturer',
-      type: 'text' as const,
-      placeholder: 'Enter manufacturer'
-    },
-    {
-      name: 'purchase_date',
-      label: 'Purchase Date',
-      type: 'date' as const
-    },
-    {
-      name: 'last_maintenance_date',
-      label: 'Last Maintenance',
-      type: 'date' as const
-    },
-    {
-      name: 'next_maintenance_due',
-      label: 'Next Maintenance Due',
-      type: 'date' as const
-    },
-    {
-      name: 'condition_status',
-      label: 'Condition Status',
-      type: 'select' as const,
-      required: true,
-      options: CONDITION_STATUS_OPTIONS.map(status => ({ value: status, label: status }))
-    },
-    {
-      name: 'quantity',
-      label: 'Quantity',
-      type: 'number' as const,
-      required: true
-    },
-    {
-      name: 'value_usd',
-      label: 'Value (USD)',
-      type: 'number' as const,
-      placeholder: 'Enter value in USD'
-    },
-    {
-      name: 'location_within_room',
-      label: 'Location Within Room',
-      type: 'text' as const,
-      placeholder: 'e.g., North Wall, Bay 3'
-    },
-    {
-      name: 'notes',
-      label: 'Notes',
-      type: 'textarea' as const,
-      placeholder: 'Enter additional notes'
-    }
-  ];
+  
 
   // Room Table Columns
   const roomColumns = [

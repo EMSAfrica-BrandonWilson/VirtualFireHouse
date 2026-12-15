@@ -11,7 +11,6 @@ import {
   FormColumn,
   FullWidthColumn,
   StyledH1,
-  StyledH2,
   StyledDivider,
   StyledParagraph,
   FormGroup,

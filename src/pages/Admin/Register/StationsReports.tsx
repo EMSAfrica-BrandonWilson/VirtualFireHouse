@@ -86,12 +86,7 @@ const Paragraph = styled.p`
   margin-bottom: 15px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+
 const StationTable = styled.table`
   width: 100%;
   border-collapse: collapse;
@@ -169,7 +164,7 @@ export const StationsReports: React.FC = () => {
     }
   };
 
-  const deleteStation = async (stationId: number, stationName: string) => {
+  const deleteStation = async (stationId: number, _stationName: string) => {
     setDeletingIds(prev => new Set(prev).add(stationId));
     try {
       const { error } = await supabase
@@ -196,7 +191,7 @@ export const StationsReports: React.FC = () => {
     try {
       setError('');
       const doc = new jsPDF('portrait');
-      try { initializePDFFontsSync(doc); } catch {}
+      try { initializePDFFontsSync(doc); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
 
       const departmentName = 'All Fire Departments';
       const departmentType = '';

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { supabase } from '../../lib/supabase';
 
@@ -331,16 +331,10 @@ export const CountryModal: React.FC<CountryModalProps> = ({
   });
 
   useEffect(() => {
-    if (isOpen) {
-      loadCountries();
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
     if (!isOpen) setSelectedIds([]);
   }, [isOpen]);
 
-  const loadCountries = async () => {
+  const loadCountries = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -357,7 +351,13 @@ export const CountryModal: React.FC<CountryModalProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadCountries();
+    }
+  }, [isOpen, loadCountries]);
 
   const toggleSelect = (id: number) => {
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
@@ -422,33 +422,7 @@ export const CountryModal: React.FC<CountryModalProps> = ({
     setSuccess(null);
   };
 
-  const handleDelete = async (country: Country) => {
-    if (!confirm(`Are you sure you want to delete "${country.display_name}"? This action cannot be undone.`)) {
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-
-      const { error } = await supabase
-        .from('02_admin_register_fd2_countries')
-        .delete()
-        .eq('id', country.id);
-      if (error) throw new Error(error.message || 'Failed to delete country');
-
-      setSuccess('Country deleted successfully!');
-      await loadCountries();
-      onCountriesUpdate();
-      
-      setTimeout(() => setSuccess(null), 3000);
-    } catch (err) {
-      console.error('Failed to delete country:', err);
-      setError(err instanceof Error ? err.message : 'Failed to delete country');
-    } finally {
-      setLoading(false);
-    }
-  };
+  
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

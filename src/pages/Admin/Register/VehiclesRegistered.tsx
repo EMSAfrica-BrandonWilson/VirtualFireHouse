@@ -224,66 +224,9 @@ const TableCell = styled.td`
   vertical-align: middle;
 `;
 
-const GatePassExpiryCell = styled.td<{ $expiryStatus: 'valid' | 'warning' | 'urgent' | 'expired' | 'none' }>`
-  padding: 6px 8px;
-  font-size: 12px;
-  color: #333;
-  vertical-align: middle;
-  width: 120px;
-  min-width: 120px;
-  white-space: nowrap;
-  font-weight: 500;
-  border-left: 4px solid ${props => {
-    switch (props.$expiryStatus) {
-      case 'valid': return '#28a745';
-      case 'warning': return '#ffc107';
-      case 'urgent': return '#fd7e14';
-      case 'expired': return '#dc3545';
-      case 'none': return '#6c757d';
-      default: return '#6c757d';
-    }
-  }};
-  background-color: ${props => {
-    switch (props.$expiryStatus) {
-      case 'valid': return '#f8fff9';
-      case 'warning': return '#fffef7';
-      case 'urgent': return '#fff8f5';
-      case 'expired': return '#fff5f5';
-      case 'none': return '#f8f9fa';
-      default: return 'white';
-    }
-  }};
-`;
 
-const ExpiryStatusBadge = styled.span<{ $expiryStatus: 'valid' | 'warning' | 'urgent' | 'expired' | 'none' }>`
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: bold;
-  text-transform: uppercase;
-  margin-left: 8px;
-  background-color: ${props => {
-    switch (props.$expiryStatus) {
-      case 'valid': return '#d4edda';
-      case 'warning': return '#fff3cd';
-      case 'urgent': return '#fdf2e9';
-      case 'expired': return '#f8d7da';
-      case 'none': return '#e9ecef';
-      default: return '#e9ecef';
-    }
-  }};
-  color: ${props => {
-    switch (props.$expiryStatus) {
-      case 'valid': return '#155724';
-      case 'warning': return '#856404';
-      case 'urgent': return '#8a4a03';
-      case 'expired': return '#721c24';
-      case 'none': return '#495057';
-      default: return '#495057';
-    }
-  }};
-`;
+
+
 
 const ActionButtons = styled.div`
   display: flex;
@@ -314,8 +257,8 @@ export const VehiclesRegistered: React.FC = () => {
   const [vehiclesLoading, setVehiclesLoading] = useState(false);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [departments, setDepartments] = useState<any[]>([]);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [_error, setError] = useState('');
+  const [_success, setSuccess] = useState('');
   const [pendingDelete, setPendingDelete] = useState<{ id: string; info: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -445,7 +388,7 @@ export const VehiclesRegistered: React.FC = () => {
       if (!isNaN(d.getTime())) {
         return d.toLocaleDateString();
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     return trimmed;
   };
 
@@ -540,22 +483,7 @@ export const VehiclesRegistered: React.FC = () => {
   };
 
   // Split gate pass string into alphabetic prefix and the rest (numbers/symbols)
-  const splitGatePass = (value: string) => {
-    const trimmed = (value || '').trim();
-    if (!trimmed) return { prefix: '', suffix: '' };
-    // Prefer alphabetic prefix followed by any non-letter content
-    const m = trimmed.match(/^([A-Za-z]+)([^A-Za-z].*)$/);
-    if (m) {
-      return { prefix: m[1], suffix: m[2].trim() };
-    }
-    // Fallback: split where numbers start
-    const m2 = trimmed.match(/^(.+?)(\d.*)$/);
-    if (m2) {
-      return { prefix: m2[1].trim(), suffix: m2[2].trim() };
-    }
-    // No clear split; treat entire string as prefix
-    return { prefix: trimmed, suffix: '' };
-  };
+  
 
   // Format MMS number by removing a trailing '.0' if present
   const formatMmsNumber = (value: string) => {

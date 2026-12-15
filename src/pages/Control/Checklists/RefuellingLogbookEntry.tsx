@@ -66,17 +66,7 @@ const Paragraph = styled.p`
   margin-bottom: 15px;
 `;
 
-const ImagePlaceholder = styled.div`
-  width: 224px;
-  height: 200px;
-  background: #f5f5f5;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #666;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-`;
+
 
 const SubTitle = styled.h2`
   font-size: 1.5rem;
@@ -405,12 +395,12 @@ export const RefuellingLogbookEntry: React.FC = () => {
   });
   
   const [callSigns, setCallSigns] = useState<CallSign[]>([]);
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [_vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   // Store the full vehicle data mapped by call sign for quick lookup
   const [vehicleDataMap, setVehicleDataMap] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [dropdownsLoading, setDropdownsLoading] = useState(false);
+  const [_dropdownsLoading, setDropdownsLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [validationErrors, setValidationErrors] = useState<{[key: string]: string}>({});
@@ -489,27 +479,7 @@ export const RefuellingLogbookEntry: React.FC = () => {
     }
   };
 
-  const fetchEdge = async (name: string) => {
-    const client = supabase;
-    const first = await client.functions.invoke(name);
-    if (!(first as any).error && (first as any).data) return { data: (first as any).data, error: null };
-    const baseUrl = (import.meta as any)?.env?.VITE_SUPABASE_URL as string | undefined;
-    if (!baseUrl) return first as any;
-    const { data: sessionData } = await client.auth.getSession();
-    const token = sessionData?.session?.access_token || '';
-    const url = `${baseUrl}/functions/v1/${name}`;
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Authorization: token ? `Bearer ${token}` : ''
-      }
-    });
-    const ct = res.headers.get('content-type') || '';
-    if (!res.ok) return { data: null, error: new Error(`Edge Function ${name} returned status ${res.status}`) };
-    if (!ct.includes('application/json')) return { data: null, error: new Error(`Edge Function ${name} did not return JSON`) };
-    const json = await res.json();
-    return { data: json, error: null };
-  };
+  
 
 
   const loadData = async () => {
@@ -747,7 +717,7 @@ export const RefuellingLogbookEntry: React.FC = () => {
       setIsSubmitting(true);
       setErrorMessage('');
       
-      const { data, error, count } = await supabase
+      const { data, error, count: _count } = await supabase
         .from('03_ecc_01_edob_05_refuelling_logs')
         .delete()
         .eq('id', currentLogId)

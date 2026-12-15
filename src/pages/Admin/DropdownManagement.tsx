@@ -657,7 +657,7 @@ export const DropdownManagement: React.FC = () => {
         picture: null,
         pictureUrl: item.picture_url || ''
       });
-    } else if ('description' in item) {
+    } else if ('description' in item && 'code' in item) {
       // Position item
       setFormData({
         name: item.name,
@@ -744,7 +744,7 @@ export const DropdownManagement: React.FC = () => {
           picture_url: item.picture_url || null,
           is_active: newActiveState
         };
-      } else if ('description' in item) {
+      } else if ('description' in item && 'code' in item) {
         // Position item
         updateData = {
           name: item.name,
@@ -1106,7 +1106,7 @@ export const DropdownManagement: React.FC = () => {
           </td>
         </tr>
       );
-    } else if ('description' in item) {
+    } else if ('description' in item && 'code' in item) {
       // Position item
       return (
         <tr key={item.id}>

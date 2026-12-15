@@ -183,23 +183,23 @@ export const IncidentNarrative: React.FC = () => {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed)) setMessages(parsed);
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       try {
         const oicSaved = localStorage.getItem(oicKey(inc));
         if (oicSaved) setOicName(oicSaved);
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
   }, []);
 
   useEffect(() => {
     if (incidentNumber) {
-      try { localStorage.setItem(storageKey(incidentNumber), JSON.stringify(messages)); } catch {}
+      try { localStorage.setItem(storageKey(incidentNumber), JSON.stringify(messages)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
   }, [messages, incidentNumber]);
 
   useEffect(() => {
     if (incidentNumber) {
-      try { localStorage.setItem(oicKey(incidentNumber), oicName); } catch {}
+      try { localStorage.setItem(oicKey(incidentNumber), oicName); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
   }, [oicName, incidentNumber]);
 
@@ -208,7 +208,7 @@ export const IncidentNarrative: React.FC = () => {
     const entry = { oic: oicName.trim(), text: messageText.trim(), time: getTimeStr() };
     setMessages(prev => [...prev, entry]);
     setMessageText('');
-    try { localStorage.setItem(oicKey(incidentNumber), oicName.trim()); } catch {}
+    try { localStorage.setItem(oicKey(incidentNumber), oicName.trim()); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
 
   const removeMessage = (idx: number) => {

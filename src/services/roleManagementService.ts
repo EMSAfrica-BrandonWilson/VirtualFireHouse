@@ -89,10 +89,6 @@ export class RoleManagementService {
         targetUserId?: string
     ): Promise<{ auditLog: RoleAssignmentAudit[]; pagination: any }> {
         try {
-            let url = `get-role-audit-log?limit=${limit}&offset=${offset}`;
-            if (targetUserId) {
-                url += `&target_user_id=${targetUserId}`;
-            }
 
             const supabase = getSupabaseClient();
             const { data, error } = await supabase.functions.invoke('get-role-audit-log', {

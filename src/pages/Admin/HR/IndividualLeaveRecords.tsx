@@ -189,11 +189,7 @@ const InfoLabel = styled.span`
   text-transform: uppercase;
 `;
 
-const InfoValue = styled.span`
-  font-size: 16px;
-  color: #333;
-  font-weight: 500;
-`;
+
 
 const SummaryGrid = styled.div`
   display: grid;
@@ -387,8 +383,8 @@ export const IndividualLeaveRecords: React.FC = () => {
   const [departmentLogo, setDepartmentLogo] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<StaffMember[]>([]);
   const [showSearchResults, setShowSearchResults] = useState(false);
-  const [rankMap, setRankMap] = useState<Record<number, string>>({});
-  const searchTriggerDebounceRef = React.useRef<number | null>(null);
+  const [_rankMap, setRankMap] = useState<Record<number, string>>({});
+  void (React.useRef<number | null>(null));
 
   useEffect(() => {
     fetchCurrentUser();
@@ -566,7 +562,7 @@ export const IndividualLeaveRecords: React.FC = () => {
       setError('');
       setSuccess('');
 
-      const filters: any[] = [];
+      
       const cleanName = (searchTerm || '').trim();
       const num = (employeeNumber || '').trim();
 

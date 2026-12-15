@@ -307,7 +307,7 @@ interface TrainingFormData {
 }
 
 export const StaffTrainingRecords: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
   const [formData, setFormData] = useState<TrainingFormData>({
     course_name: '',
@@ -495,7 +495,7 @@ export const StaffTrainingRecords: React.FC = () => {
         }
       };
 
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: requestData
       });
@@ -526,7 +526,7 @@ export const StaffTrainingRecords: React.FC = () => {
     setSuccess('');
 
     try {
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: {
           action: 'delete',

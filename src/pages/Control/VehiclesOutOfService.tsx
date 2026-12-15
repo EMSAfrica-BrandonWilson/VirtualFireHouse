@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -203,14 +203,7 @@ const ErrorAlert = styled.div`
   margin: 15px 0;
 `;
 
-const SuccessAlert = styled.div`
-  background-color: #e8f5e8;
-  border: 2px solid #4caf50;
-  color: #2e7d32;
-  padding: 15px;
-  border-radius: 8px;
-  margin: 15px 0;
-`;
+
 
 const ActionButton = styled.button<{ $variant?: 'primary' | 'secondary' | 'success' }>`
   padding: 12px 24px;
@@ -347,9 +340,9 @@ export default function VehiclesOutOfService() {
   });
 
   // Helper function to get current date
-  const getCurrentDate = (): string => {
+  const getCurrentDate = useCallback((): string => {
     return selectedDate;
-  };
+  }, [selectedDate]);
 
   // Sorting function
   const handleSort = (key: string) => {
@@ -380,7 +373,7 @@ export default function VehiclesOutOfService() {
   };
 
   // Get sorted vehicles
-  const getSortedVehicles = () => {
+  const getSortedVehicles = useCallback(() => {
     if (!vehicles || vehicles.length === 0) return [];
 
     return [...vehicles].sort((a, b) => {
@@ -420,7 +413,7 @@ export default function VehiclesOutOfService() {
         return bStr.localeCompare(aStr);
       }
     });
-  };
+  }, [sortConfig, vehicles]);
 
   // Memoized calculations for flash cards
   const vehicleCounts = useMemo(() => {
@@ -463,7 +456,7 @@ export default function VehiclesOutOfService() {
   // Memoized sorted vehicles
   const sortedVehicles = useMemo(() => {
     return getSortedVehicles();
-  }, [vehicles, sortConfig]);
+  }, [getSortedVehicles]);
 
   const getDaysOutOfService = (outOfServiceDate?: string) => {
     if (!outOfServiceDate) return 'N/A';
@@ -547,7 +540,7 @@ export default function VehiclesOutOfService() {
     }
   };
 
-  const handleIndividualCancel = (vehicleId: string) => {
+  const handleIndividualCancel = (_vehicleId: string) => {
     setEditingVehicleId(null);
   };
 
@@ -882,7 +875,7 @@ export default function VehiclesOutOfService() {
   };
 
   // Load daily record for the selected date - with automatic copying from previous day
-  const loadDailyRecord = async () => {
+  const loadDailyRecord = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -1056,7 +1049,7 @@ export default function VehiclesOutOfService() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [getCurrentDate, user]);
 
   const generatePDF = async () => {
     try {
@@ -1110,7 +1103,7 @@ export default function VehiclesOutOfService() {
             const testDate = new Date(date);
             if (isNaN(testDate.getTime())) return 'N/A';
             return getDaysOutOfService(date);
-          } catch (error) {
+          } catch  {
             return 'N/A';
           }
         })(),
@@ -1182,13 +1175,13 @@ export default function VehiclesOutOfService() {
     if (user) {
       loadDailyRecord();
     }
-  }, [user]);
+  }, [user, loadDailyRecord]);
 
   useEffect(() => {
     if (user) {
       loadDailyRecord();
     }
-  }, [selectedDate, user]);
+  }, [selectedDate, user, loadDailyRecord]);
 
   if (authLoading) {
     return (
@@ -1463,7 +1456,7 @@ export default function VehiclesOutOfService() {
                           const testDate = new Date(date);
                           if (isNaN(testDate.getTime())) return 'N/A';
                           return getDaysOutOfService(date);
-                        } catch (error) {
+                        } catch  {
                           return 'N/A';
                         }
                       })()}

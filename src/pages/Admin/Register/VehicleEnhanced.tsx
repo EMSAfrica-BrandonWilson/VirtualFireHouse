@@ -1,18 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseFallback } from '../../../lib/supabase';
 import { usePageImage } from '../../../hooks/usePageImage';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import { setupVFHStandardPDF } from '../../../utils/pdfReportHelper';
-import { getPDFLogo } from '../../../utils/companyLogo';
-import { 
-  getCurrentLocalDate, 
-  getStartOfDay, 
-  daysBetween, 
-  getCurrentTimezone 
-} from '../../../lib/utils';
 import VehicleOptionsModal from '../../../components/UI/VehicleOptionsModal';
 
 const MainContent = styled.main`
@@ -109,13 +99,7 @@ const FormSection = styled.div`
   background-color: #fafafa;
 `;
 
-const VehicleListSection = styled.div`
-  margin-top: 3rem;
-  padding: 20px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  background-color: #f9f9f9;
-`;
+
 
 const ThreeColumnRow = styled.div`
   display: grid;
@@ -139,16 +123,7 @@ const TwoColumnRow = styled.div`
   }
 `;
 
-const FieldRow = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-  margin-bottom: 20px;
-  
-  @media (max-width: 768px) {
-    flex-direction: column;
-  }
-`;
+
 
 const FieldColumn = styled.div`
   flex: 1;
@@ -284,71 +259,11 @@ const SubmitButton = styled.button`
   }
 `;
 
-const DebugButton = styled.button`
-  background-color: #6f42c1;
-  color: white;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-left: 5px;
-  
-  &:hover {
-    background-color: #5a32a3;
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
 
-const RefreshButton = styled.button`
-  background-color: #28a745;
-  color: white;
-  padding: 8px 16px;
-  border: none;
-  border-radius: 4px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-left: 10px;
-  
-  &:hover {
-    background-color: #218838;
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
 
-const PrintButton = styled.button`
-  background-color: #FF9900;
-  color: white;
-  padding: 8px 16px;
-  border: none;
-  border-radius: 4px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-left: 10px;
-  
-  &:hover {
-    background-color: #E68A00;
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
+
+
+
 
 const ErrorMessage = styled.div`
   background-color: #fee;
@@ -359,14 +274,7 @@ const ErrorMessage = styled.div`
   border: 1px solid #fcc;
 `;
 
-const SuccessMessage = styled.div`
-  background-color: #efe;
-  color: #373;
-  padding: 10px;
-  border-radius: 4px;
-  margin-bottom: 15px;
-  border: 1px solid #cfc;
-`;
+
 
 const SubTitle = styled.h2`
   font-size: 1.5rem;
@@ -375,139 +283,22 @@ const SubTitle = styled.h2`
   margin-bottom: 15px;
 `;
 
-const Table = styled.table`
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 20px;
-  background-color: white;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-`;
 
-const TableHeader = styled.th`
-  background-color: #1177BB;
-  color: white;
-  padding: 12px;
-  text-align: left;
-  font-weight: 600;
-  font-size: 14px;
-  border-bottom: 2px solid #0f5c99;
-`;
 
-const TableRow = styled.tr<{ $isEditing?: boolean }>`
-  background-color: ${props => props.$isEditing ? '#fff3cd' : 'white'};
-  border-bottom: 1px solid #e0e0e0;
-  
-  &:hover {
-    background-color: ${props => props.$isEditing ? '#fff3cd' : '#f8f9fa'};
-  }
-`;
 
-const TableCell = styled.td`
-  padding: 12px;
-  font-size: 14px;
-  color: #333;
-  vertical-align: middle;
-`;
 
-const ActionButton = styled.button<{ $variant?: 'edit' | 'delete' | 'save' | 'cancel' }>`
-  background-color: ${
-    props => {
-      switch (props.$variant) {
-        case 'edit': return '#ffc107';
-        case 'delete': return '#dc3545';
-        case 'save': return '#28a745';
-        case 'cancel': return '#6c757d';
-        default: return '#1177BB';
-      }
-    }
-  };
-  color: white;
-  border: none;
-  padding: 6px 12px;
-  border-radius: 4px;
-  font-size: 12px;
-  cursor: pointer;
-  margin-right: 5px;
-  transition: opacity 0.3s ease;
-  
-  &:hover {
-    opacity: 0.8;
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
 
-const VehicleImage = styled.img`
-  width: 50px;
-  height: 50px;
-  object-fit: cover;
-  border-radius: 4px;
-  border: 1px solid #e0e0e0;
-`;
+
+
+
+
+
+
 
 // Color-coded styled components for expiry status
-const GatePassExpiryCell = styled.td<{ $expiryStatus: 'valid' | 'warning' | 'urgent' | 'expired' | 'none' }>`
-  padding: 12px;
-  font-size: 14px;
-  color: #333;
-  vertical-align: middle;
-  font-weight: 500;
-  border-left: 4px solid ${props => {
-    switch (props.$expiryStatus) {
-      case 'valid': return '#28a745'; // Green
-      case 'warning': return '#ffc107'; // Yellow
-      case 'urgent': return '#fd7e14'; // Orange
-      case 'expired': return '#dc3545'; // Red
-      case 'none': return '#6c757d'; // Gray
-      default: return '#6c757d';
-    }
-  }};
-  background-color: ${props => {
-    switch (props.$expiryStatus) {
-      case 'valid': return '#f8fff9'; // Very light green
-      case 'warning': return '#fffef7'; // Very light yellow
-      case 'urgent': return '#fff8f5'; // Very light orange
-      case 'expired': return '#fff5f5'; // Very light red
-      case 'none': return '#f8f9fa'; // Light gray
-      default: return 'white';
-    }
-  }};
-`;
 
-const ExpiryStatusBadge = styled.span<{ $expiryStatus: 'valid' | 'warning' | 'urgent' | 'expired' | 'none' }>`
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: bold;
-  text-transform: uppercase;
-  margin-left: 8px;
-  background-color: ${props => {
-    switch (props.$expiryStatus) {
-      case 'valid': return '#d4edda';
-      case 'warning': return '#fff3cd';
-      case 'urgent': return '#fdf2e9';
-      case 'expired': return '#f8d7da';
-      case 'none': return '#e9ecef';
-      default: return '#e9ecef';
-    }
-  }};
-  color: ${props => {
-    switch (props.$expiryStatus) {
-      case 'valid': return '#155724';
-      case 'warning': return '#856404';
-      case 'urgent': return '#8a4a03';
-      case 'expired': return '#721c24';
-      case 'none': return '#495057';
-      default: return '#495057';
-    }
-  }};
-`;
+
+
 
 interface VehicleFormData {
   veh_call_sign: string;
@@ -569,7 +360,7 @@ declare const __VITE_SUPABASE_URL__: string;
 declare const __VITE_SUPABASE_ANON_KEY__: string;
 
 export const VehicleEnhanced: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('register-vehicles', '/images/FireEngine.png');
 
   const [vehicleData, setVehicleData] = useState<VehicleFormData>({
@@ -591,10 +382,10 @@ export const VehicleEnhanced: React.FC = () => {
   const [vehicleTypes, setVehicleTypes] = useState<VehicleType[]>([]);
   const [vehicleMakes, setVehicleMakes] = useState<VehicleMake[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
+  const [_departments, setDepartments] = useState<any[]>([]);
 
   const persistSelectedCallSign = (val: string) => {
-    try { sessionStorage.setItem('veh_call_sign_selected', val); } catch {}
+    try { sessionStorage.setItem('veh_call_sign_selected', val); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
 
   useEffect(() => {
@@ -603,12 +394,12 @@ export const VehicleEnhanced: React.FC = () => {
       if (saved) {
         setVehicleData(prev => ({ ...prev, veh_call_sign: saved }));
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, []);
 
   // Fields remain inactive until user clicks "Register New Vehicle" button
 
-  const loadCallSigns = async () => {
+  const loadCallSigns = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('02_admin_register_fd5_vehicle_call_signs')
@@ -625,18 +416,18 @@ export const VehicleEnhanced: React.FC = () => {
         }))
         .filter(cs => cs.id && cs.name)
         .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-      setCallSigns(prev => {
+      setCallSigns(_prev => {
         const sel = (vehicleData.veh_call_sign || '').toLowerCase();
         const exists = mapped.some(cs => (cs.name || '').toLowerCase() === sel);
         const next = exists || !sel ? mapped : [{ id: -1, name: vehicleData.veh_call_sign, active: true }, ...mapped].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-        try { sessionStorage.setItem('veh_call_signs_list', JSON.stringify(next)); } catch {}
+        try { sessionStorage.setItem('veh_call_signs_list', JSON.stringify(next)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         return next;
       });
     } catch (err) {
       console.error('Unexpected error loading call signs:', err);
       // Do not clear existing list on error
     }
-  };
+  }, [setCallSigns, vehicleData.veh_call_sign]);
 
   useEffect(() => {
     try {
@@ -648,25 +439,25 @@ export const VehicleEnhanced: React.FC = () => {
           setCallSigns(restored);
         }
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     loadCallSigns();
-  }, []);
+  }, [loadCallSigns]);
   
   const [loading, setLoading] = useState(false);
   const [dropdownsLoading, setDropdownsLoading] = useState(false);
-  const [vehiclesLoading, setVehiclesLoading] = useState(false);
+  const [_vehiclesLoading, setVehiclesLoading] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
-  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
-  const [departmentsLoading, setDepartmentsLoading] = useState(false);
+  const [_isGeneratingPDF, _setIsGeneratingPDF] = useState(false);
+  const [_departmentsLoading, setDepartmentsLoading] = useState(false);
   
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [_success, setSuccess] = useState('');
   const [validationErrors, setValidationErrors] = useState<{[key: string]: string}>({});
   
   const [isEditing, setIsEditing] = useState(false);
   const [editingVehicleId, setEditingVehicleId] = useState<string | null>(null);
   const [imagePreview, setImagePreview] = useState<string>('');
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [_currentUser, setCurrentUser] = useState<any>(null);
   const [optionsModalOpen, setOptionsModalOpen] = useState(false);
   const [optionsType, setOptionsType] = useState<DropdownType>('call_signs');
   // Lock form for view-only mode; only Call Sign is interactive
@@ -725,55 +516,6 @@ export const VehicleEnhanced: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    loadCurrentUser();
-    loadDepartments();
-    loadDropdowns();
-    loadVehicles();
-  }, []);
-
-  // Load vehicle data for editing when navigated from Registered Vehicles page
-  useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem('editing_vehicle');
-      if (stored) {
-        const v = JSON.parse(stored);
-        if (v && v.id) {
-          // Prefill the form and set edit mode
-          handleEdit(v);
-        }
-        // Clear after consuming to avoid re-triggering on refresh
-        sessionStorage.removeItem('editing_vehicle');
-      }
-    } catch (err) {
-      console.warn('Failed to load editing vehicle from sessionStorage:', err);
-    }
-  }, []);
-
-  useEffect(() => {
-    // Auto-calculate vehicle age when model year changes
-    if (vehicleData.model_year) {
-      const currentYear = new Date().getFullYear();
-      const modelYear = parseInt(vehicleData.model_year);
-      if (!isNaN(modelYear) && modelYear > 1900 && modelYear <= currentYear + 1) {
-        setVehicleData(prev => ({
-          ...prev,
-          vehicle_age: currentYear - modelYear
-        }));
-      } else {
-        setVehicleData(prev => ({
-          ...prev,
-          vehicle_age: null
-        }));
-      }
-    } else {
-      setVehicleData(prev => ({
-        ...prev,
-        vehicle_age: null
-      }));
-    }
-  }, [vehicleData.model_year]);
-
   const loadDepartments = async () => {
     setDepartmentsLoading(true);
     try {
@@ -815,7 +557,7 @@ export const VehicleEnhanced: React.FC = () => {
           active: !!(row.active ?? row.is_active ?? (row.status ? String(row.status).toLowerCase() === 'active' : true))
         })).filter((i: any) => i.id !== null && i.name).sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
         setCallSigns(mapped as any);
-        try { sessionStorage.setItem('veh_call_signs_list', JSON.stringify(mapped)); } catch {}
+        try { sessionStorage.setItem('veh_call_signs_list', JSON.stringify(mapped)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
 
       if (!vtRes.error && Array.isArray(vtRes.data)) {
@@ -846,7 +588,7 @@ export const VehicleEnhanced: React.FC = () => {
     }
   };
 
-  const loadVehicles = async () => {
+  const loadVehicles = useCallback(async () => {
     setVehiclesLoading(true);
     setError('');
     try {
@@ -889,7 +631,14 @@ export const VehicleEnhanced: React.FC = () => {
     } finally {
       setVehiclesLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    loadCurrentUser();
+    loadDepartments();
+    loadDropdowns();
+    loadVehicles();
+  }, [loadVehicles]);
 
   // Fallback loader: read tables via supabase-js and enrich names
   const loadVehiclesWithFallback = async () => {
@@ -913,11 +662,11 @@ export const VehicleEnhanced: React.FC = () => {
           active: Boolean(row.active ?? row.is_active ?? (row.status ? String(row.status).toLowerCase() === 'active' : true))
         }));
         const sorted = mapped.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
-        setCallSigns(prev => {
+        setCallSigns(_prev => {
           const sel = (vehicleData.veh_call_sign || '').toLowerCase();
           const exists = sorted.some(cs => (cs.name || '').toLowerCase() === sel);
           const next = exists || !sel ? sorted : [{ id: -1, name: vehicleData.veh_call_sign, active: true }, ...sorted].sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
-          try { sessionStorage.setItem('veh_call_signs_list', JSON.stringify(next)); } catch {}
+          try { sessionStorage.setItem('veh_call_signs_list', JSON.stringify(next)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
           return next;
         });
       }
@@ -1039,7 +788,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
     
     // Update selected call sign immediately for UI
     setVehicleData(prev => ({ ...prev, veh_call_sign: selected }));
-    if (selected) persistSelectedCallSign(selected); else { try { sessionStorage.removeItem('veh_call_sign_selected'); } catch {} }
+    if (selected) persistSelectedCallSign(selected); else { try { sessionStorage.removeItem('veh_call_sign_selected'); } catch { /* Best-effort operation; errors are intentionally ignored. */ } }
     // Ensure the selected call sign remains present in the dropdown options
     setCallSigns(prev => {
       if (prev.some(cs => (cs.name || '').toLowerCase() === selected.toLowerCase())) return prev;
@@ -1084,11 +833,11 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
             active: Boolean(row.active ?? row.is_active ?? (row.status ? String(row.status).toLowerCase() === 'active' : true))
           }));
           const sorted = mapped.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
-          setCallSigns(prev => {
+          setCallSigns(_prev => {
             const sel = (vehicleData.veh_call_sign || '').toLowerCase();
             const exists = sorted.some(cs => (cs.name || '').toLowerCase() === sel);
             const next = exists || !sel ? sorted : [{ id: -1, name: vehicleData.veh_call_sign, active: true }, ...sorted].sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
-            try { sessionStorage.setItem('veh_call_signs_list', JSON.stringify(next)); } catch {}
+            try { sessionStorage.setItem('veh_call_signs_list', JSON.stringify(next)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
             return next;
           });
         }
@@ -1263,6 +1012,30 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
       setEditingVehicleId(null);
     }
   };
+
+  useEffect(() => {
+    // Auto-calculate vehicle age when model year changes
+    if (vehicleData.model_year) {
+      const currentYear = new Date().getFullYear();
+      const modelYear = parseInt(vehicleData.model_year);
+      if (!isNaN(modelYear) && modelYear > 1900 && modelYear <= currentYear + 1) {
+        setVehicleData(prev => ({
+          ...prev,
+          vehicle_age: currentYear - modelYear
+        }));
+      } else {
+        setVehicleData(prev => ({
+          ...prev,
+          vehicle_age: null
+        }));
+      }
+    } else {
+      setVehicleData(prev => ({
+        ...prev,
+        vehicle_age: null
+      }));
+    }
+  }, [vehicleData.model_year]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1440,7 +1213,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
           throw new Error('No vehicle selected to update.');
         }
         transport = 'direct-fetch';
-        const { data, error } = await supabase
+        const { data: _data, error } = await supabase
           .from('02_admin_register_fd4_vehicles')
           .update(submitData)
           .eq('id', editingVehicleId)
@@ -1451,7 +1224,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
         }
       } else {
         transport = 'direct-fetch';
-        const { data, error } = await supabase
+        const { data: _data, error } = await supabase
           .from('02_admin_register_fd4_vehicles')
           .insert([submitData])
           .select()
@@ -1475,7 +1248,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
     }
   };
 
-  const handleEdit = (vehicle: Vehicle) => {
+  const handleEdit = useCallback((vehicle: Vehicle) => {
     setVehicleData({
       veh_call_sign: (vehicle as any).veh_call_sign || (vehicle as any).call_sign_name || (vehicle as any).vehicle_callsign || '',
       veh_type: (vehicle as any).veh_type || (vehicle as any).vehicle_type || '',
@@ -1495,48 +1268,32 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
     setEditingVehicleId((vehicle as any).id);
     setError('');
     setSuccess('');
-  };
+  }, []);
 
-  const handleDelete = async (vehicleId: string, vehicleInfo: string) => {
-    if (!window.confirm(`Are you sure you want to delete vehicle: ${vehicleInfo}?`)) {
-      return;
-    }
-    
-    setError('');
-    setSuccess('');
-    
+  // Load vehicle data for editing when navigated from Registered Vehicles page
+  useEffect(() => {
     try {
-      const { data, error } = await supabase.functions.invoke('vehicle-crud', {
-        body: {
-          action: 'delete',
-          vehicleId
+      const stored = sessionStorage.getItem('editing_vehicle');
+      if (stored) {
+        const v = JSON.parse(stored);
+        if (v && v.id) {
+          // Prefill the form and set edit mode
+          handleEdit(v);
         }
-      });
-      
-      if (error) {
-        throw error;
+        // Clear after consuming to avoid re-triggering on refresh
+        sessionStorage.removeItem('editing_vehicle');
       }
-      
-      setSuccess('Vehicle deleted successfully!');
-      await loadVehicles();
-      
-    } catch (error: any) {
-      console.error('Error deleting vehicle:', error);
-      setError(error.message || 'Failed to delete vehicle');
+    } catch (err) {
+      console.warn('Failed to load editing vehicle from sessionStorage:', err);
     }
-  };
+  }, [handleEdit]);
 
-  const handleRefresh = async () => {
-    await Promise.all([loadDropdowns(), loadVehicles()]);
-  };
+  ;
+
+  
 
   // Controlled edit: lock/unlock without clearing loaded data
-  const cancelEdit = () => {
-    setIsEditing(false);
-    setFormLocked(true);
-    setError('');
-    setSuccess('');
-  };
+  
 
   const startEdit = () => {
     if (!editingVehicleId) {
@@ -1602,46 +1359,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
    * @param expiryDate - The expiry date string
    * @returns Object with status, color, and description
    */
-  const getGatePassExpiryStatus = (expiryDate: string) => {
-    if (!expiryDate) {
-      return {
-        status: 'none' as const,
-        daysRemaining: null,
-        description: 'No expiry date'
-      };
-    }
-
-    // Use timezone-aware utilities for accurate local date calculations
-    const today = getStartOfDay(getCurrentLocalDate());
-    const expiry = getStartOfDay(expiryDate);
-    const daysRemaining = daysBetween(today, expiry);
-
-    if (daysRemaining < 0) {
-      return {
-        status: 'expired' as const,
-        daysRemaining,
-        description: `Expired ${Math.abs(daysRemaining)} days ago`
-      };
-    } else if (daysRemaining <= 7) {
-      return {
-        status: 'urgent' as const,
-        daysRemaining,
-        description: `${daysRemaining} day${daysRemaining === 1 ? '' : 's'} remaining`
-      };
-    } else if (daysRemaining <= 30) {
-      return {
-        status: 'warning' as const,
-        daysRemaining,
-        description: `${daysRemaining} days remaining`
-      };
-    } else {
-      return {
-        status: 'valid' as const,
-        daysRemaining,
-        description: `${daysRemaining} days remaining`
-      };
-    }
-  };
+  
 
   // Format MMS number by removing a trailing '.0' and padding 5-digit numbers
   const formatMmsNumber = (value: string | number) => {
@@ -1663,106 +1381,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
     return withoutDecimal || '-';
   };
 
-  const generatePDF = async () => {
-    if (vehicles.length === 0) {
-      setError('No vehicles to print. Please register some vehicles first.');
-      return;
-    }
-
-    setIsGeneratingPDF(true);
-    setError('');
-    setSuccess('');
-
-    try {
-      // Get department information - try to get the first available department
-      let departmentName = 'Airport Rescue & Fire Fighting Services';
-      let departmentType = '';
-      let departmentLogoUrl = null;
-      
-      // If we have departments loaded, use the first one
-      if (departments.length > 0) {
-        const dept = departments[0];
-        departmentName = dept.dept_name;
-        // Support both API shapes: department_type and dept_type
-        departmentType = (dept as any).department_type || (dept as any).dept_type || '';
-        departmentLogoUrl = dept.dept_picture_url;
-      }
-
-      // Create new PDF document in landscape orientation
-      const doc = new jsPDF('landscape');
-      
-      // Calculate summary information
-      const totalVehicles = vehicles.length;
-      const summaryText = `Summary: Total Vehicles: ${totalVehicles}`;
-      
-      // Convert department logo URL to base64 if available
-      const logoBase64: string | undefined = await getPDFLogo(departmentLogoUrl) || undefined;
-      
-      // Setup VFH A4 standard PDF with logo, header, and get table configuration
-      const vfhSetup = setupVFHStandardPDF({
-        doc,
-        logoBase64,
-        data: {
-          departmentName: departmentName,
-          departmentType: departmentType,
-          reportTitle: "Vehicle Registration Report",
-          summaryText: summaryText,
-          currentUser: currentUser
-        }
-      });
-      
-      // Prepare table data
-      const tableData = vehicles.map(vehicle => [
-        vehicle.call_sign_name || '-',
-        vehicle.vehicle_type_name || '-',
-        vehicle.vehicle_make_name || '-',
-        vehicle.vehicle_model || '-',
-        vehicle.vehicle_age !== null ? vehicle.vehicle_age.toString() : '-',
-        vehicle.veh_plate_no || '-',
-        formatMmsNumber(vehicle.veh_mms_no),
-        vehicle.veh_gate_pass_no || '-',
-        vehicle.veh_gate_pass_expiry_date || '-'
-      ]);
-
-      // Create table using VFH A4 standard configuration
-      autoTable(doc, {
-        head: [[
-          'Call Sign',
-          'Vehicle Type',
-          'Vehicle Make',
-          'Model',
-          'Age',
-          'Plate #',
-          'MMS #',
-          'Gate Pass #',
-          'Gate Pass Expiry'
-        ]],
-        body: tableData,
-        startY: vfhSetup.tableStartY,
-        ...vfhSetup.tableConfig,
-        didDrawPage: vfhSetup.tableConfig.didDrawPage
-      });
-
-      // Generate PDF data URI and save to sessionStorage for viewer access
-      const pdfDataUri = doc.output('datauristring');
-      const pdfKey = `pdf_${vfhSetup.filename.replace('.pdf', '')}`;
-      sessionStorage.setItem(pdfKey, pdfDataUri);
-      
-      // Store navigation context for PDF viewer
-      sessionStorage.setItem('pdf_source_section', '/admin/register');
-      sessionStorage.setItem('pdf_source_path', '/admin/register/vehicles');
-      
-      navigate(`/pdf-viewer/${pdfKey}`);
-      
-      setSuccess('PDF report generated successfully! Opening in viewer...');
-      
-    } catch (error: any) {
-      console.error('Error generating PDF:', error);
-      setError('Failed to generate PDF report. Please try again.');
-    } finally {
-      setIsGeneratingPDF(false);
-    }
-  };
+  
 
   return (
     <MainContent aria-label="Main content">

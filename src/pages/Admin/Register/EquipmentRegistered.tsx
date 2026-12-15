@@ -1,13 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { supabase } from '../../../lib/supabase';
 import { formatSupabaseError } from '../../../lib/utils';
 import { usePageImage } from '../../../hooks/usePageImage';
-import EquipmentOptionsModal from '../../../components/UI/EquipmentOptionsModal';
+import '../../../components/UI/EquipmentOptionsModal';
 import { useEquipmentDropdowns, primeEquipmentDropdowns, resolveOptionLabel } from '../../../hooks/useDropdownCache';
 import type { EquipmentType, ModelMake, Manufacturer, LocationDepartment } from '../../../hooks/useDropdownCache';
-import Toast from '../../../components/UI/Toast';
+import '../../../components/UI/Toast';
 import { useAdminCheck } from '../../../hooks/useAdminCheck';
 
 const MainContent = styled.main`
@@ -43,20 +43,9 @@ const Paragraph = styled.p`
   margin-bottom: 15px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
 
-const FormSection = styled.div`
-  margin-bottom: 3rem;
-  padding: 20px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  background-color: #fafafa;
-`;
+
+
 
 const EquipmentListSection = styled.div`
   margin-top: 3rem;
@@ -157,122 +146,21 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const ThreeColumnRow = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 20px;
-  margin-bottom: 20px;
-  
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-  }
-`;
 
-const TwoColumnRow = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  margin-bottom: 20px;
-  
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-  }
-`;
 
-const FieldColumn = styled.div`
-  flex: 1;
-  min-width: 200px;
-`;
 
-const Label = styled.label`
-  display: block;
-  margin-bottom: 8px;
-  font-weight: 600;
-  color: #333;
-  font-size: 14px;
-`;
 
-const Input = styled.input<{ $hasError?: boolean }>`
-  width: 100%;
-  padding: 10px;
-  border: 2px solid ${props => props.$hasError ? '#e74c3c' : '#e0e0e0'};
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  background-color: ${props => props.$hasError ? '#ffeaea' : 'white'};
-  box-sizing: border-box;
-  transition: border-color 0.3s ease, background-color 0.3s ease;
-  
-  &:focus {
-    outline: none;
-    border-color: ${props => props.$hasError ? '#e74c3c' : '#1177BB'};
-    box-shadow: 0 0 0 3px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.1)' : 'rgba(17, 119, 187, 0.1)'};
-  }
-  
-  &:disabled {
-    background-color: #f5f5f5;
-    cursor: not-allowed;
-  }
-`;
 
-const Select = styled.select<{ $hasError?: boolean }>`
-  width: 100%;
-  padding: 10px;
-  border: 2px solid ${props => props.$hasError ? '#e74c3c' : '#e0e0e0'};
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  background-color: ${props => props.$hasError ? '#ffeaea' : 'white'};
-  box-sizing: border-box;
-  transition: border-color 0.3s ease, background-color 0.3s ease;
-  
-  &:focus {
-    outline: none;
-    border-color: ${props => props.$hasError ? '#e74c3c' : '#1177BB'};
-    box-shadow: 0 0 0 3px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.1)' : 'rgba(17, 119, 187, 0.1)'};
-  }
-`;
 
-const UpdateOptionsLink = styled.button`
-  background: none;
-  border: none;
-  color: #1177BB;
-  text-decoration: underline;
-  cursor: pointer;
-  font-size: 12px;
-  margin-left: 8px;
-  padding: 0;
-  
-  &:hover {
-    color: #0f5c99;
-  }
-`;
 
-const SubmitButton = styled.button`
-  background-color: #1177BB;
-  color: white;
-  padding: 12px 24px;
-  border: none;
-  border-radius: 6px;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-top: 10px;
-  
-  &:hover {
-    background-color: #0f5c99;
-  }
-  
-  &:active {
-    transform: translateY(1px);
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
+
+
+
+
+
+
+
+
 
 const RefreshButton = styled.button`
   background-color: #28a745;
@@ -519,22 +407,16 @@ interface Equipment {
   updated_at: string;
 }
 
-const CONDITION_STATUS_OPTIONS = [
-  'Trains on Unit',
-  'Operational',
-  'Non-Operational',
-  'In Repair',
-  'Disposed'
-];
+
 
 export const EquipmentRegistered: React.FC = () => {
   const navigate = useNavigate();
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('register-equipment', '/images/Equipment.png');
-  const [formEnabled, setFormEnabled] = useState(false);
-  const [optionsModalOpen, setOptionsModalOpen] = useState(false);
-  const [optionsModalType, setOptionsModalType] = useState<'equipment_types' | 'model_makes' | 'manufacturers' | 'location_departments'>('equipment_types');
+  const [_formEnabled, _setFormEnabled] = useState(false);
+  const [_optionsModalOpen, _setOptionsModalOpen] = useState(false);
+  const [_optionsModalType, _setOptionsModalType] = useState<'equipment_types' | 'model_makes' | 'manufacturers' | 'location_departments'>('equipment_types');
 
-  const [equipmentData, setEquipmentData] = useState<EquipmentFormData>({
+  const [_equipmentData, _setEquipmentData] = useState<EquipmentFormData>({
     equipment_name: '',
     equipment_type: '',
     model_make: '',
@@ -559,16 +441,16 @@ export const EquipmentRegistered: React.FC = () => {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
 
-  const [loading, setLoading] = useState(false);
+  const [_loading, _setLoading] = useState(false);
   const [dropdownsLoading, setDropdownsLoading] = useState(false);
   const [equipmentLoading, setEquipmentLoading] = useState(false);
 
-  const [error, setError] = useState('');
+  const [_error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [validationErrors, setValidationErrors] = useState<{[key: string]: string}>({});
+  const [_validationErrors, _setValidationErrors] = useState<{[key: string]: string}>({});
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [editingEquipmentId, setEditingEquipmentId] = useState<string | null>(null);
+  const [isEditing, _setIsEditing] = useState(false);
+  const [editingEquipmentId, _setEditingEquipmentId] = useState<string | null>(null);
 
   const { dropdowns } = useEquipmentDropdowns();
 
@@ -578,11 +460,6 @@ export const EquipmentRegistered: React.FC = () => {
       return () => clearTimeout(t);
     }
   }, [success]);
-
-  useEffect(() => {
-    primeEquipmentDropdowns().catch(() => {/* no-op */});
-    loadEquipment();
-  }, []);
 
   useEffect(() => {
     if (dropdowns) {
@@ -609,7 +486,7 @@ export const EquipmentRegistered: React.FC = () => {
         location_department_name: ld.label || ''
       };
     }));
-  }, [equipmentTypes, modelMakes, manufacturers, locationDepartments]);
+  }, [equipmentTypes, modelMakes, manufacturers, locationDepartments, equipmentList.length]);
 
   // Derived pagination values
   const totalPages = Math.max(1, Math.ceil(equipmentList.length / pageSize));
@@ -622,7 +499,7 @@ export const EquipmentRegistered: React.FC = () => {
     if (currentPage > totalPages) {
       setCurrentPage(totalPages);
     }
-  }, [equipmentList.length, totalPages]);
+  }, [equipmentList.length, totalPages, currentPage]);
 
   const loadDropdowns = async () => {
     setDropdownsLoading(true);
@@ -641,7 +518,7 @@ export const EquipmentRegistered: React.FC = () => {
     }
   };
 
-  const loadEquipment = async () => {
+  const loadEquipment = useCallback(async () => {
     setEquipmentLoading(true);
     setError('');
     try {
@@ -684,97 +561,29 @@ export const EquipmentRegistered: React.FC = () => {
     } finally {
       setEquipmentLoading(false);
     }
-  };
+  }, [equipmentTypes, locationDepartments, manufacturers, modelMakes]);
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setEquipmentData(prev => ({ ...prev, [name]: value }));
-    if (validationErrors[name]) {
-      setValidationErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[name];
-        return newErrors;
-      });
-    }
-  };
+  useEffect(() => {
+    primeEquipmentDropdowns().catch(() => {/* no-op */});
+    loadEquipment();
+  }, [loadEquipment]);
 
-  const validateForm = (): boolean => {
-    const errors: {[key: string]: string} = {};
-    if (!equipmentData.equipment_name.trim()) {
-      errors.equipment_name = 'Equipment Name is required';
-    }
-    if (equipmentData.purchase_date) {
-      const date = new Date(equipmentData.purchase_date);
-      if (isNaN(date.getTime())) {
-        errors.purchase_date = 'Please enter a valid date';
-      }
-    }
-    if (equipmentData.warranty_expiry_date) {
-      const date = new Date(equipmentData.warranty_expiry_date);
-      if (isNaN(date.getTime())) {
-        errors.warranty_expiry_date = 'Please enter a valid date';
-      }
-    }
-    setValidationErrors(errors);
-    return Object.keys(errors).length === 0;
-  };
+  
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!validateForm()) {
-      setError('Please fix the validation errors above');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    setSuccess('');
-    try {
-      const submitData = {
-        equipment_name: equipmentData.equipment_name.trim(),
-        equipment_type: equipmentData.equipment_type.trim() || null,
-        model_make: equipmentData.model_make.trim() || null,
-        serial_number: equipmentData.serial_number.trim() || null,
-        manufacturer: equipmentData.manufacturer.trim() || null,
-        purchase_date: equipmentData.purchase_date || null,
-        warranty_expiry_date: equipmentData.warranty_expiry_date || null,
-        condition_status: equipmentData.condition_status.trim() || null,
-        location_department: equipmentData.location_department.trim() || null
-      };
+  
 
-      if (isEditing && editingEquipmentId) {
-        const { error } = await supabase
-          .from('02_admin_register_fd80_equipment')
-          .update(submitData)
-          .eq('id', editingEquipmentId);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('02_admin_register_fd80_equipment')
-          .insert([submitData]);
-        if (error) throw error;
-      }
-
-      setSuccess(isEditing ? 'Equipment updated successfully!' : 'Equipment registered successfully!');
-      resetForm();
-      await loadEquipment();
-    } catch (error: any) {
-      console.error('Error submitting equipment:', error);
-      setError(formatSupabaseError(error, 'Failed to save equipment'));
-    } finally {
-      setLoading(false);
-    }
-  };
+  
 
   const handleEdit = (equipment: Equipment) => {
     // Persist selected equipment and navigate to the edit form page
     try {
       sessionStorage.setItem('editing_equipment', JSON.stringify(equipment));
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     navigate('/admin/register/equipment/process');
   };
 
   // Perform deletion
-  const performDelete = async (equipmentId: string, equipmentName: string) => {
+  const performDelete = async (equipmentId: string, _equipmentName: string) => {
     setError('');
     setSuccess('');
     setDeleteLoading(true);
@@ -814,29 +623,9 @@ export const EquipmentRegistered: React.FC = () => {
     await Promise.all([loadDropdowns(), loadEquipment()]);
   };
 
-  const resetForm = () => {
-    setIsEditing(false);
-    setEditingEquipmentId(null);
-    setEquipmentData({
-      equipment_name: '',
-      equipment_type: '',
-      model_make: '',
-      serial_number: '',
-      manufacturer: '',
-      purchase_date: '',
-      warranty_expiry_date: '',
-      condition_status: '',
-      location_department: ''
-    });
-    setError('');
-    setSuccess('');
-    setValidationErrors({});
-  };
+  
 
-  const handleManageDropdowns = (tab: 'equipment_types' | 'model_makes' | 'manufacturers' | 'location_departments') => {
-    setOptionsModalType(tab);
-    setOptionsModalOpen(true);
-  };
+  
 
   // Pager actions
   const goToPrevPage = () => setCurrentPage(prev => Math.max(1, prev - 1));

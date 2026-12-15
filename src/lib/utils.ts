@@ -53,7 +53,7 @@ export function formatDateTime(date: Date | string | number): string {
     const seconds = String(d.getSeconds()).padStart(2, '0');
     
     return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
-  } catch (error) {
+  } catch  {
     return 'Invalid Date';
   }
 }
@@ -71,7 +71,7 @@ export function formatDateOnly(date: Date | string | number): string {
     const day = String(d.getDate()).padStart(2, '0');
     
     return `${year}-${month}-${day}`;
-  } catch (error) {
+  } catch  {
     return 'Invalid Date';
   }
 }
@@ -88,7 +88,7 @@ export function formatDate(date: Date | string | number): string {
       day: 'numeric',
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
     });
-  } catch (error) {
+  } catch  {
     return 'Invalid Date';
   }
 }
@@ -104,7 +104,7 @@ export function formatTime(date: Date | string | number): string {
       minute: '2-digit',
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
     });
-  } catch (error) {
+  } catch  {
     return 'Invalid Time';
   }
 }
@@ -123,7 +123,7 @@ export function formatDateTimeReadable(date: Date | string | number): string {
       minute: '2-digit',
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
     });
-  } catch (error) {
+  } catch  {
     return 'Invalid DateTime';
   }
 }
@@ -156,7 +156,7 @@ export function daysBetween(date1: Date | string | number, date2: Date | string 
     
     const diffTime = start2.getTime() - start1.getTime();
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  } catch (error) {
+  } catch  {
     return 0;
   }
 }
@@ -172,7 +172,7 @@ export function isToday(date: Date | string | number): boolean {
     return (d.getDate() === today.getDate() &&
             d.getMonth() === today.getMonth() &&
             d.getFullYear() === today.getFullYear());
-  } catch (error) {
+  } catch  {
     return false;
   }
 }

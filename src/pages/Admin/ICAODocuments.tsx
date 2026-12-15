@@ -386,7 +386,7 @@ export const ICAODocuments: React.FC = () => {
       const filePath = fileName;
 
       // Upload file to Supabase Storage
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const { data: _uploadData, error: uploadError } = await supabase.storage
         .from('icao-documents')
         .upload(filePath, selectedFile, {
           cacheControl: '3600',
@@ -430,28 +430,7 @@ export const ICAODocuments: React.FC = () => {
     }
   };
 
-  const handleDownload = async (doc: ICAODocument) => {
-    try {
-      const { data, error } = await supabase.storage
-        .from('icao-documents')
-        .download(doc.file_path);
-
-      if (error) throw error;
-
-      // Create download link
-      const url = URL.createObjectURL(data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = doc.document_name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } catch (err: any) {
-      console.error('Download error:', err);
-      alert('Failed to download document. Please try again.');
-    }
-  };
+  
 
   const handleOpen = async (doc: ICAODocument) => {
     try {
@@ -481,19 +460,7 @@ export const ICAODocuments: React.FC = () => {
     }
   };
 
-  const handleEmail = (doc: ICAODocument) => {
-    const subject = encodeURIComponent(`ICAO Document: ${doc.document_name}`);
-    const body = encodeURIComponent(
-      `I would like to share the following ICAO document with you:\n\n` +
-      `Document: ${doc.document_name}\n` +
-      `Uploaded: ${new Date(doc.uploaded_at).toLocaleDateString()}\n\n` +
-      `This document is part of our ICAO regulatory compliance documentation.\n\n` +
-      `Best regards,\n` +
-      `Airport Rescue & Fire Fighting Services`
-    );
-    
-    window.location.href = `mailto:?subject=${subject}&body=${body}`;
-  };
+  
 
   const handleDelete = async (doc: ICAODocument) => {
     // Confirm deletion

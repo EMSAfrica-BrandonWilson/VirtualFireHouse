@@ -128,7 +128,7 @@ const ContentBox = styled.div`
 
 
 export const FDWay: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('fd-way', '/images/EMSA-TheFDWay.png');
   
 

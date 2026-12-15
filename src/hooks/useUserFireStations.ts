@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect , useCallback} from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
 
@@ -21,7 +21,7 @@ export const useUserFireStations = (): UserFireStationsHook => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchFireStations = async () => {
+  const fetchFireStations = useCallback(async () => {
     if (!user) {
       setFireStations([]);
       setLoading(false);
@@ -86,11 +86,11 @@ export const useUserFireStations = (): UserFireStationsHook => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     fetchFireStations();
-  }, [user]);
+  }, [user, fetchFireStations]);
 
   return {
     fireStations,

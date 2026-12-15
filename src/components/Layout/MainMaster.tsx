@@ -23,31 +23,7 @@ const homePagePaths = [
 ];
 
 // Helper function to format PDF source path for display
-const getDisplayPathName = (path: string): string => {
-  if (!path) return 'Unknown';
-  
-  const pathMap: { [key: string]: string } = {
-    '/control/daily-duty-rostering/vehicle-station-assignment': 'Vehicle Station Assignment',
-    '/control/daily-duty-rostering/vehicles-in-service': 'Vehicles: In Service',
-    '/control/daily-duty-rostering/vehicles-out-of-service': 'Vehicles: Out of Service',
-    '/control/daily-occurrence-book/emergency-reports': 'Emergency Reports',
-    '/control/ecc-checklists/refuelling-log-book/records': 'Refuelling Logbook',
-    '/admin/register/staff/reports': 'Staff Reports',
-    '/admin/register/equipment-room-management': 'Equipment & Room Management',
-    '/admin/hr/leave-management/records': 'Leave Records',
-    '/admin/hr/leave-management/individual': 'Individual Leave Records',
-    '/admin/regulatory-docs/compliance': 'Compliance Records',
-    '/admin/regulatory-docs/icao': 'ICAO Documents',
-    '/admin/regulatory-docs/gacar': 'GACAR Regulations',
-    '/admin/regulatory-docs/local': 'Local Regulations',
-    '/admin/orders': 'Station Orders',
-    '/admin/sops': 'Standard Operating Procedures',
-    '/contact-us': 'Contact Us',
-    '/guestbook': 'Guestbook'
-  };
-  
-  return pathMap[path] || path.split('/').pop()?.replace(/-/g, ' ') || 'Document';
-};
+
 
 // Clean contextual left navigation based on current route
 const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, userFireStations: any[] = [], userFireStationMenuItems: any[] = []) => {
@@ -193,7 +169,7 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
       }));
 
       // Add dynamic fire station menu items
-      const stationMenuItems = userFireStations.map((station, index) => ({
+      const stationMenuItems = userFireStations.map((station, _index) => ({
         name: `station-${station.id}`,
         path: `/admin/register/stations/${station.id}`,
         text: station.fire_station_name

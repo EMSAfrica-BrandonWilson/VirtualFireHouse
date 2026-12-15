@@ -9,7 +9,6 @@
 
 import jsPDF from 'jspdf';
 import { PDF_REPORT_CONFIG } from './pdfReportConfig';
-import { formatDateTimeReadable, formatDateOnly } from '../lib/utils';
 
 export interface PDFReportData {
   departmentName: string;
@@ -59,7 +58,7 @@ export const normalizeRoleLabel = (name?: string): string => {
   if (!name) return '';
   let n = name.toLowerCase().trim();
   // Remove punctuation
-  n = n.replace(/[\.\-]/g, ' ').replace(/\s+/g, ' ').trim();
+  n = n.replace(/[.-]/g, ' ').replace(/\s+/g, ' ').trim();
   // Common misspellings / synonyms
   n = n.replace(/attendent/g, 'attendant');
   n = n.replace(/ambulance attendant/g, 'ambulance assistant');
@@ -342,7 +341,7 @@ export const cleanupTrailingBlankPages = (doc: jsPDF): void => {
  * Apply final page numbers after all content is generated.
  * Ensures "Page X of Y" uses the true total page count.
  */
-export const applyFinalPageNumbers = (doc: jsPDF, data: PDFReportData): void => {
+export const applyFinalPageNumbers = (doc: jsPDF, _data: PDFReportData): void => {
   try {
     const totalPages = doc.getNumberOfPages();
     for (let p = 1; p <= totalPages; p++) {

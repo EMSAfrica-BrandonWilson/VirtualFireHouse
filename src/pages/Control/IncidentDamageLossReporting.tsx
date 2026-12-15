@@ -218,7 +218,7 @@ export const IncidentDamageLossReporting: React.FC = () => {
         const arr = JSON.parse(savedList);
         if (Array.isArray(arr)) setRecords(arr);
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, []);
   useEffect(() => {
     if (!incidentNumber) return;
@@ -226,11 +226,11 @@ export const IncidentDamageLossReporting: React.FC = () => {
       structureLoss, contentsLoss, otherLoss, salvageValue,
       possibleCause, areaOfOrigin
     };
-    try { localStorage.setItem(`vfh_damage_loss:${incidentNumber}`, JSON.stringify(snapshot)); } catch {}
+    try { localStorage.setItem(`vfh_damage_loss:${incidentNumber}`, JSON.stringify(snapshot)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, [incidentNumber, structureLoss, contentsLoss, otherLoss, salvageValue, possibleCause, areaOfOrigin]);
   useEffect(() => {
     if (!incidentNumber) return;
-    try { localStorage.setItem(`vfh_damage_loss_list:${incidentNumber}`, JSON.stringify(records)); } catch {}
+    try { localStorage.setItem(`vfh_damage_loss_list:${incidentNumber}`, JSON.stringify(records)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, [incidentNumber, records]);
 
   const addRecord = () => {

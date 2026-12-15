@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { supabase } from '../../lib/supabase';
 
@@ -348,16 +348,10 @@ export const DepartmentTypeModal: React.FC<DepartmentTypeModalProps> = ({
   });
 
   useEffect(() => {
-    if (isOpen) {
-      loadDepartmentTypes();
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
     if (!isOpen) setSelectedIds([]);
   }, [isOpen]);
 
-  const loadDepartmentTypes = async () => {
+  const loadDepartmentTypes = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -374,7 +368,13 @@ export const DepartmentTypeModal: React.FC<DepartmentTypeModalProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadDepartmentTypes();
+    }
+  }, [isOpen, loadDepartmentTypes]);
 
   const toggleSelect = (id: number) => {
     setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
@@ -438,30 +438,7 @@ export const DepartmentTypeModal: React.FC<DepartmentTypeModalProps> = ({
     setSuccess(null);
   };
 
-  const handleDelete = async (type: DepartmentType) => {
-    if (!confirm(`Are you sure you want to delete "${type.display_name}"? This action cannot be undone.`)) {
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-      const { error } = await supabase
-        .from('02_admin_register_fd2_types')
-        .delete()
-        .eq('id', type.id);
-      if (error) throw error;
-      setSuccess('Department type deleted successfully!');
-      await loadDepartmentTypes();
-      onDepartmentTypesUpdate();
-      setTimeout(() => setSuccess(null), 3000);
-    } catch (err) {
-      console.error('Failed to delete department type:', err);
-      setError(err instanceof Error ? err.message : 'Failed to delete department type');
-    } finally {
-      setLoading(false);
-    }
-  };
+  
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

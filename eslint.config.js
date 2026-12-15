@@ -13,7 +13,7 @@ export default [
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
-      globals: { ...globals.browser, ...globals.node }
+      globals: { ...globals.browser, ...globals.node, EventListener: 'readonly' }
     },
     rules: {
       'no-unused-vars': 'warn',
@@ -40,7 +40,7 @@ export default [
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'react-hooks/rules-of-hooks': 'warn',
       'react-hooks/exhaustive-deps': 'warn',
-      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }]
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true, allowExportNames: ['useAuth', 'useHeader', 'useUI', 'useModal'] }]
     }
   },
   {
@@ -68,5 +68,12 @@ export default [
       'no-dupe-else-if': 'warn',
       'no-useless-catch': 'warn'
     }
-  }
+  },
+  {
+    files: ['**/*.ts', '**/*.tsx'],
+    rules: {
+      // TypeScript's unused-vars rule replaces the base rule for TS files.
+      'no-unused-vars': 'off'
+    }
+  },
 ];

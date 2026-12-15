@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../../hooks/usePageImage';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
-import jsPDF from 'jspdf';
+import 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFH_A4_L, cleanupTrailingBlankPages, applyFinalPageNumbers } from '../../../../utils/pdfReportHelper';
 import { getPDFLogo } from '../../../../utils/companyLogo';
@@ -351,19 +351,6 @@ export const StaffShiftReports: React.FC = () => {
     }
   };
 
-  // Removed local logo helper; use centralized getPDFLogo from utils
-
-  useEffect(() => {
-    loadCurrentUser();
-    loadDepartments();
-    loadShifts();
-    loadStaff();
-  }, []);
-
-  useEffect(() => {
-    applyFilter();
-  }, [selectedShift, staff, employeeNumberFilter, firstNameFilter]);
-
   const loadCurrentUser = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -417,7 +404,7 @@ export const StaffShiftReports: React.FC = () => {
     }
   };
 
-  const loadStaff = async () => {
+  const loadStaff = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -456,7 +443,16 @@ export const StaffShiftReports: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // Removed local logo helper; use centralized getPDFLogo from utils
+
+  useEffect(() => {
+    loadCurrentUser();
+    loadDepartments();
+    loadShifts();
+    loadStaff();
+  }, [loadStaff]);
 
   const sortStaff = (staffList: StaffMember[]): StaffMember[] => {
     return [...staffList].sort((a, b) => {
@@ -479,11 +475,6 @@ export const StaffShiftReports: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const { error: depErr } = await supabase
-        .from('shift_assignments')
-        .delete()
-        .eq('staff_id', member.staff_id);
-      if (depErr) throw depErr;
       const { error } = await supabase
         .from('02_admin_staff_1_registration')
         .delete()
@@ -498,7 +489,7 @@ export const StaffShiftReports: React.FC = () => {
     }
   };
 
-  const applyFilter = () => {
+  const applyFilter = useCallback(() => {
     let filtered = staff;
     
     // First filter by shift
@@ -526,7 +517,11 @@ export const StaffShiftReports: React.FC = () => {
     }
     
     setFilteredStaff(filtered);
-  };
+  }, [employeeNumberFilter, firstNameFilter, selectedShift, staff]);
+
+  useEffect(() => {
+    applyFilter();
+  }, [selectedShift, staff, employeeNumberFilter, firstNameFilter, applyFilter]);
 
   const handlePrintPDF = async () => {
     if (filteredStaff.length === 0) {
@@ -671,7 +666,7 @@ export const StaffShiftReports: React.FC = () => {
         keysToRemove.forEach((key) => {
           const value = sessionStorage.getItem(key);
           if (value && value.startsWith('blob:')) {
-            try { URL.revokeObjectURL(value); } catch {}
+            try { URL.revokeObjectURL(value); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
           }
           sessionStorage.removeItem(key);
         });
@@ -858,7 +853,7 @@ export const StaffShiftReports: React.FC = () => {
                               sessionStorage.setItem('current_staff_id', member.staff_id.toString());
                               sessionStorage.setItem('current_employee_number', member.employee_number);
                               sessionStorage.setItem('basic_info_view_mode', 'false');
-                            } catch {}
+                            } catch { /* Best-effort operation; errors are intentionally ignored. */ }
                             navigate('/admin/register/staff/basic-info');
                         }}
                       >
@@ -871,7 +866,7 @@ export const StaffShiftReports: React.FC = () => {
                               sessionStorage.setItem('current_staff_id', member.staff_id.toString());
                               sessionStorage.setItem('current_employee_number', member.employee_number);
                               sessionStorage.setItem('basic_info_view_mode', 'true');
-                            } catch {}
+                            } catch { /* Best-effort operation; errors are intentionally ignored. */ }
                             navigate('/admin/register/staff/basic-info');
                         }}
                       >

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { supabase } from '../../lib/supabase';
 import { useNavigate } from 'react-router-dom';
-import jsPDF from 'jspdf';
+import 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFH_A4_P, applyFinalPageNumbers, cleanupTrailingBlankPages } from '../../utils/pdfReportHelper';
 import { useAuth } from '../../contexts/AuthContext';
@@ -551,7 +551,7 @@ export const AdminSOPs: React.FC = () => {
   const [editingDoc, setEditingDoc] = useState<SOPDocument | null>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [_currentUser, setCurrentUser] = useState<any>(null);
   const [departmentLogo, setDepartmentLogo] = useState<string | null>(null);
   
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('sops', '/images/standard-operating-procedure.png');
@@ -794,7 +794,7 @@ export const AdminSOPs: React.FC = () => {
       const filePath = fileName;
 
       // Upload file to Supabase Storage
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const { data: _uploadData, error: uploadError } = await supabase.storage
         .from('sop-documents')
         .upload(filePath, selectedFile, {
           cacheControl: '3600',

@@ -150,20 +150,7 @@ const SuggestionItem = styled.button`
   color: #333;
   &:hover { background: #f2f8fc; }
 `;
-const MapFrame = styled.iframe`
-  display: block;
-  width: 100%;
-  height: 85vh;
-  min-height: 600px;
-  border: 0;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0,0,0,.08);
-  margin-top: 12px;
-  @media (max-width: 768px) {
-    height: 75vh;
-    min-height: 520px;
-  }
-`;
+
 const SecondaryButton = styled.button`
   padding: 10px 18px;
   border: none;
@@ -177,39 +164,11 @@ const SecondaryButton = styled.button`
   &:hover { background-color: #5a6268; }
   &:active { transform: translateY(1px); }
 `;
-const MapOverlay = styled.div<{ $open: boolean }>`
-  display: ${p => p.$open ? 'flex' : 'none'};
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0,0,0,.7);
-  z-index: 3000;
-  align-items: center;
-  justify-content: center;
-`;
-const MapContainer = styled.div`
-  width: 96vw;
-  height: 92vh;
-  background: white;
-  border-radius: 10px;
-  box-shadow: 0 6px 18px rgba(0,0,0,.25);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-`;
-const FullMapFrame = styled.iframe`
-  width: 100%;
-  height: 100%;
-  border: 0;
-  border-radius: 8px;
-`;
 
-const ButtonRow = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-  margin-top: 16px;
-`;
+
+
+
+
 
 const ActionButton = styled.button`
   padding: 10px 18px;
@@ -237,7 +196,7 @@ export const IncidentRouteFinder: React.FC = () => {
   const [dirError, setDirError] = useState<string | null>(null);
   const [fromSuggestions, setFromSuggestions] = useState<{ label: string }[]>([]);
   const [toSuggestions, setToSuggestions] = useState<{ label: string }[]>([]);
-  const [autoLoading, setAutoLoading] = useState(false);
+  const [_autoLoading, setAutoLoading] = useState(false);
   const fromDebounceRef = React.useRef<number | null>(null);
   const toDebounceRef = React.useRef<number | null>(null);
   const [fromFocused, setFromFocused] = useState(false);
@@ -323,7 +282,7 @@ export const IncidentRouteFinder: React.FC = () => {
           const payload = { fromAddress: from, toAddress: to, directions: items, routeSummary: { distance: formatDistance(route.distance || 0), duration: formatDuration(route.duration || 0) } };
           localStorage.setItem(storageKey(inc), JSON.stringify(payload));
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       try {
         const inc = incidentNumber || '';
         if (inc) {
@@ -436,7 +395,7 @@ export const IncidentRouteFinder: React.FC = () => {
           return;
         }
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     (async () => {
       try {
         const { data } = await supabase
@@ -456,11 +415,11 @@ export const IncidentRouteFinder: React.FC = () => {
           try {
             const payload = { fromAddress: row?.address_from || '', toAddress: row?.address_to || '', directions: items, routeSummary: summary };
             localStorage.setItem(storageKey(inc), JSON.stringify(payload));
-          } catch {}
+          } catch { /* Best-effort operation; errors are intentionally ignored. */ }
           setFromSuggestions([]);
           setToSuggestions([]);
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     })();
   }, [incidentNumber]);
   useEffect(() => {
@@ -524,7 +483,7 @@ export const IncidentRouteFinder: React.FC = () => {
       try {
         const payload = { fromAddress: row?.address_from || '', toAddress: row?.address_to || '', directions: items, routeSummary: summary };
         localStorage.setItem(storageKey(inc), JSON.stringify(payload));
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
   };
   const isFavorite = (row: any) => {
@@ -547,7 +506,7 @@ export const IncidentRouteFinder: React.FC = () => {
         const updated = { ...localFavs, [id]: next };
         setLocalFavs(updated);
         if (inc) {
-          try { localStorage.setItem(`vfh_route_favorites_${inc}`, JSON.stringify(updated)); } catch {}
+          try { localStorage.setItem(`vfh_route_favorites_${inc}`, JSON.stringify(updated)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         }
       } else {
         setSavedRoutes(prev => prev.map(r => (String(r.id) === id ? { ...r, is_favorite: next } : r)));
@@ -579,7 +538,7 @@ export const IncidentRouteFinder: React.FC = () => {
         delete next[id];
         const inc = incidentNumber || '';
         if (inc) {
-          try { localStorage.setItem(`vfh_route_favorites_${inc}`, JSON.stringify(next)); } catch {}
+          try { localStorage.setItem(`vfh_route_favorites_${inc}`, JSON.stringify(next)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         }
         return next;
       });
@@ -593,7 +552,7 @@ export const IncidentRouteFinder: React.FC = () => {
               localStorage.removeItem(storageKey(inc));
             }
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
     } catch (e: any) {
       setSaveError(e?.message || 'Failed to delete route.');
@@ -634,7 +593,7 @@ export const IncidentRouteFinder: React.FC = () => {
           setSaveModalOpen(true);
           return;
         }
-      } catch (e: any) {
+      } catch  {
         // If duplicate check fails, proceed to save but surface error later if save fails
       }
       const payload: any = {

@@ -83,12 +83,7 @@ const Title = styled.h1`
   margin-bottom: 10px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+
 
 const Divider = styled.hr`
   width: 100%;
@@ -401,8 +396,8 @@ export const LeaveRecording: React.FC = () => {
     fileUrl: ''
   });
   const [formErrors, setFormErrors] = useState<Partial<FormData>>({});
-  const [employeeSearchResults, setEmployeeSearchResults] = useState<EmployeeSearchResult[]>([]);
-  const [showEmployeeSearch, setShowEmployeeSearch] = useState(false);
+  const [_employeeSearchResults, setEmployeeSearchResults] = useState<EmployeeSearchResult[]>([]);
+  const [_showEmployeeSearch, setShowEmployeeSearch] = useState(false);
   const [employeeNumberSearchResults, setEmployeeNumberSearchResults] = useState<EmployeeSearchResult[]>([]);
   const [showEmployeeNumberSearch, setShowEmployeeNumberSearch] = useState(false);
   const [rankMap, setRankMap] = useState<Record<number, string>>({});
@@ -637,7 +632,7 @@ export const LeaveRecording: React.FC = () => {
         if (resolvedRank) {
           setFormData(prev => ({ ...prev, employeeRank: resolvedRank }));
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     } catch (err: any) {
       console.error('Error searching employee by number:', err);
     }
@@ -705,7 +700,7 @@ export const LeaveRecording: React.FC = () => {
             setFormData(prev => ({ ...prev, employeeRank: resolvedRank }));
           }
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     })();
   };
 
@@ -830,7 +825,7 @@ export const LeaveRecording: React.FC = () => {
     if (formData.fileUrl && formData.fileUrl.startsWith('blob:')) {
       try {
         URL.revokeObjectURL(formData.fileUrl);
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
     if (file) {
       const objectUrl = URL.createObjectURL(file);
@@ -916,7 +911,7 @@ export const LeaveRecording: React.FC = () => {
     if (formData.fileUrl && formData.fileUrl.startsWith('blob:')) {
       try {
         URL.revokeObjectURL(formData.fileUrl);
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
     setFormData({
       staffId: '',

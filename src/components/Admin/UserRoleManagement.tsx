@@ -489,7 +489,7 @@ const UserRoleManagement: React.FC = () => {
             body: { to: target.email, subject: 'VirtualFireHouse Access Approved', message: `Your access request has been approved. Your role is now: ${newRole}. You may sign in and begin using the application.` }
           });
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     } catch (err: any) {
       console.error('Error updating user role:', err);
       setError('Failed to update user role. Please try again.');

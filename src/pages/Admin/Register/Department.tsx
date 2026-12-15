@@ -4,7 +4,7 @@ import styled from 'styled-components';
 import { supabase } from '../../../lib/supabase';
 import { usePageImage } from '../../../hooks/usePageImage';
 import { useAuth } from '../../../contexts/AuthContext';
-import { formatDateTime } from '../../../lib/utils';
+import '../../../lib/utils';
 
 
 const MainContent = styled.main`
@@ -245,69 +245,21 @@ const SuccessMessage = styled.div`
   font-size: 14px;
 `;
 
-const Table = styled.table`
-  width: 100%;
-  border-collapse: collapse;
-  margin: 20px 0;
-  background: white;
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-`;
 
-const TableHeader = styled.thead`
-  background-color: #4682B4;
-  color: white;
-`;
 
-const TableRow = styled.tr`
-  &:nth-child(even) {
-    background-color: #f8f9fa;
-  }
-  
-  &:hover {
-    background-color: #e9ecef;
-  }
-`;
 
-const TableHeaderCell = styled.th`
-  padding: 12px;
-  text-align: left;
-  font-weight: 600;
-  font-size: 14px;
-`;
 
-const TableCell = styled.td`
-  padding: 12px;
-  font-size: 13px;
-  border-bottom: 1px solid #e1e1e1;
-`;
 
-const PrintButton = styled.button`
-  background-color: #FF9900;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  margin-bottom: 15px;
-  transition: all 0.3s ease;
-  
-  &:hover {
-    background-color: #e08800;
-  }
-  
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-`;
+
+
+
+
+
+
 
 export const RegisterDepartment: React.FC = () => {
-  const navigate = useNavigate();
-  const { user: currentUser } = useAuth();
+  useNavigate();
+  const { user: _currentUser } = useAuth();
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('register-department', '/images/EMSA-Introduction.png');
 
   const [departmentData, setDepartmentData] = useState<DepartmentFormData>({
@@ -341,9 +293,9 @@ export const RegisterDepartment: React.FC = () => {
   
   // State for registered departments
 
-  const [logoBase64, setLogoBase64] = useState('');
-  const [departmentName, setDepartmentName] = useState('');
-  const [departmentType, setDepartmentType] = useState('');
+  const [_logoBase64, _setLogoBase64] = useState('');
+  const [_departmentName, _setDepartmentName] = useState('');
+  const [_departmentType, _setDepartmentType] = useState('');
   const [lastDepartmentId, setLastDepartmentId] = useState<number | null>(null);
 
   // Helper function to convert file to base64

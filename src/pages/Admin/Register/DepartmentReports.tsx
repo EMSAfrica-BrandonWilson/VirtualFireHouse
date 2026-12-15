@@ -5,11 +5,10 @@ import { supabase } from '../../../lib/supabase';
 import { usePageImage } from '../../../hooks/usePageImage';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useAdminCheck } from '../../../hooks/useAdminCheck';
-import { formatDateTime } from '../../../lib/utils';
+import '../../../lib/utils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF, cleanupTrailingBlankPages } from '../../../utils/pdfReportHelper';
-import { getPDFLogo } from '../../../utils/companyLogo';
 // Removed companyLogo import - now using usePageImage hook
 const LOCAL_STORAGE_DEPARTMENTS_KEY = 'vfh_departments';
 
@@ -273,8 +272,8 @@ interface Department {
 export const DepartmentReports: React.FC = () => {
   const navigate = useNavigate();
   const { user: currentUser, userProfile } = useAuth();
-  const { isSystemAdmin, userRole } = useAdminCheck();
-  const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('department-reports', '/images/daco-new-logo.jpg');
+  const { isSystemAdmin, userRole: _userRole } = useAdminCheck();
+  const { imageUrl, loading: _imageLoading, error: _imageError } = usePageImage('department-reports', '/images/daco-new-logo.jpg');
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [departmentsLoading, setDepartmentsLoading] = useState(false);
@@ -284,7 +283,7 @@ export const DepartmentReports: React.FC = () => {
   const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
 
   // Use imageUrl for PDF generation (convert to base64 if needed)
-  let logoBase64 = imageUrl || '';
+  void (imageUrl || '');
 
   const loadDepartments = async () => {
     setDepartmentsLoading(true);
@@ -360,7 +359,7 @@ export const DepartmentReports: React.FC = () => {
         const localDepartments: Department[] = JSON.parse(localStorage.getItem(LOCAL_STORAGE_DEPARTMENTS_KEY) || '[]');
         const after = localDepartments.filter(d => d.id !== departmentId);
         localStorage.setItem(LOCAL_STORAGE_DEPARTMENTS_KEY, JSON.stringify(after));
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
 
       setSuccess('Department deleted successfully!');
       await loadDepartments();
@@ -431,40 +430,18 @@ export const DepartmentReports: React.FC = () => {
         }
       };
       
-      const detectImageFormat = (dataUrl: string): 'PNG' | 'JPEG' | null => {
-        if (!dataUrl) return null;
-        const lower = dataUrl.slice(0, 64).toLowerCase();
-        if (lower.includes('image/png')) return 'PNG';
-        if (lower.includes('image/jpeg') || lower.includes('image/jpg')) return 'JPEG';
-        // Unsupported types (e.g., webp, svg) should be skipped to avoid runtime errors
-        return null;
-      };
       
-      // Initialize logo; will resolve after selecting primary department
-      let logoBase64 = '';
       
-      // Determine header department from database results
-      let headerDepartmentName = 'Emergency Services';
-      let headerDepartmentType = '';
-      if (departments && departments.length > 0) {
-        // Prefer a department that looks like EMS owner; otherwise use the newest
-        const primaryDept = departments.find(d =>
-          (((d as any).dept_type || '').toLowerCase().includes('emergency management'))
-        ) || departments[0];
-        headerDepartmentName = primaryDept.dept_name || headerDepartmentName;
-        // Support both API shapes for type
-        headerDepartmentType = (primaryDept as any).dept_type || (primaryDept as any).department_type || '';
-        // Resolve logo using centralized helper (DACO-first, then department logo)
-        logoBase64 = await getPDFLogo(primaryDept?.dept_picture_url);
-      }
+      // Load the EMSAfrica logo for this report
+      const logoBase64 = await convertImageUrlToBase64('/images/EMSAfricaClearBG.png') || '';
 
       // Setup standard VFH PDF header and get table configuration
       const { tableStartY, tableConfig } = setupVFHStandardPDF({
         doc,
         logoBase64,
         data: {
-          departmentName: headerDepartmentName,
-          departmentType: headerDepartmentType,
+          departmentName: 'Emergency Management Software Africa',
+          departmentType: 'EMSAfrica Pty Ltd',
           reportTitle: 'Registered Departments Report',
           summaryText: 'Directory of registered emergency departments with key metrics',
           // Pass profile to ensure footer shows display name, not email

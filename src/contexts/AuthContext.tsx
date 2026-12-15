@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, ReactNode , useCallback} from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { getSupabaseClient, isSupabaseFallback, resetSupabaseClient } from '../lib/supabase';
 import { formatDateTimeReadable } from '../lib/utils';
@@ -82,7 +82,7 @@ const profileService = {
       const { data: { user } } = await sb.auth.getUser();
       if (!user) return null;
 
-      const { is_admin, ...safeUpdates } = (updates as any) || {};
+      const { is_admin: _is_admin, ...safeUpdates } = (updates as any) || {};
       const { data, error } = await sb
         .from('profiles')
         .update({ ...safeUpdates, updated_at: formatDateTimeReadable(new Date()) })
@@ -235,7 +235,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [profileLoading, setProfileLoading] = useState(false);
 
   // Function to load user profile
-  const loadUserProfile = async (currentUser: User, forceReload = false) => {
+  const loadUserProfile = useCallback(async (currentUser: User, forceReload = false) => {
     if (profileLoading && !forceReload) {
       return;
     }
@@ -291,7 +291,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } finally {
       setProfileLoading(false);
     }
-  };
+  }, [profileLoading]);
 
   // Load user and profile on mount (one-time check)
   useEffect(() => {
@@ -313,7 +313,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           if (typeof error.message === 'string' && error.message.includes('Invalid Refresh Token')) {
             try {
               await sb.auth.signOut();
-            } catch {}
+            } catch { /* Best-effort operation; errors are intentionally ignored. */ }
           }
         } else {
           setSession(currentSession);
@@ -362,7 +362,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  }, [loadUserProfile]);
 
   // Remove the secondary useEffect that was causing race conditions
   // Profile loading is now handled directly in the auth state change listener
@@ -371,10 +371,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   async function signIn(email: string, password: string) {
     setLoading(true);
     try {
-      const result = await signInWithPassword(email, password);
-      return result;
-    } catch (error) {
-      throw error;
+      return await signInWithPassword(email, password);
     } finally {
       setLoading(false);
     }
@@ -383,10 +380,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   async function signUpUser(email: string, password: string, fullName?: string, displayName?: string) {
     setLoading(true);
     try {
-      const result = await signUp(email, password, fullName, displayName);
-      return result;
-    } catch (error) {
-      throw error;
+      return await signUp(email, password, fullName, displayName);
     } finally {
       setLoading(false);
     }

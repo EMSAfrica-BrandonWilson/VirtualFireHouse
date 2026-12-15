@@ -151,21 +151,7 @@ const TextArea = styled.textarea`
   }
 `;
 
-const Select = styled.select`
-  padding: 10px 12px;
-  border: 2px solid #e0e0e0;
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  background: white;
-  transition: border-color 0.3s ease;
 
-  &:focus {
-    outline: none;
-    border-color: #1177BB;
-    box-shadow: 0 0 0 3px rgba(17, 119, 187, 0.1);
-  }
-`;
 
 const CheckboxLabel = styled.label`
   display: flex;
@@ -487,33 +473,7 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
     setSuccess(null);
   };
 
-  const handleDelete = async (type: IncidentType) => {
-    if (!confirm(`Are you sure you want to delete "${type.display_name}"? This action cannot be undone.`)) {
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-
-      const { error } = await supabase
-        .from('03_ecc_01_edob_02_incident_types')
-        .delete()
-        .eq('id', type.id);
-      if (error) throw error;
-
-      setSuccess('Incident type deleted successfully!');
-      await loadIncidentTypes();
-      onIncidentTypesUpdate();
-      
-      setTimeout(() => setSuccess(null), 3000);
-    } catch (err) {
-      console.error('Failed to delete incident type:', err);
-      setError(err instanceof Error ? err.message : 'Failed to delete incident type');
-    } finally {
-      setLoading(false);
-    }
-  };
+  
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -527,7 +487,7 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
       setLoading(true);
       setError(null);
 
-      let response;
+      
       if (editingType) {
         // Update existing
         const { data, error } = await supabase

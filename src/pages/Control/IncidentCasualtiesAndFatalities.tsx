@@ -192,12 +192,12 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) setRecords(parsed);
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, [incidentNumber]);
 
   useEffect(() => {
     if (!incidentNumber) return;
-    try { localStorage.setItem(`vfh_casualties:${incidentNumber}`, JSON.stringify(records)); } catch {}
+    try { localStorage.setItem(`vfh_casualties:${incidentNumber}`, JSON.stringify(records)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, [records, incidentNumber]);
 
   const onEntryChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -330,11 +330,7 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
     </MainContent>
   );
 };
-const AddContainer = styled.div`
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-`;
+
 
 const ButtonFixed = styled(ActionButton)`
   min-width: 120px;

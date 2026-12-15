@@ -328,9 +328,9 @@ export const ShiftSystemDefinition: React.FC = () => {
   const [selectedPatternIndex, setSelectedPatternIndex] = useState<number>(0);
   const [saving, setSaving] = useState<boolean>(false);
   const [saveMessage, setSaveMessage] = useState<string>('');
-  const [loadingSystem, setLoadingSystem] = useState<boolean>(false);
+  const [_loadingSystem, setLoadingSystem] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<boolean>(true); // fields inactive by default
-  const [lastLoadedSystemName, setLastLoadedSystemName] = useState<string>('');
+  const [_lastLoadedSystemName, setLastLoadedSystemName] = useState<string>('');
   const [isDefault, setIsDefault] = useState<boolean>(false);
 
   const current = patterns[selectedPatternIndex];
@@ -425,17 +425,7 @@ export const ShiftSystemDefinition: React.FC = () => {
     });
   };
 
-  const handleRefresh = async () => {
-    const name = (lastLoadedSystemName || shiftSystemName).trim();
-    if (name) {
-      await loadShiftSystem(name);
-      setViewMode(true);
-      setSaveMessage(`Refreshed from database: "${name}"`);
-    } else {
-      setSaveMessage('No saved shift selected. Click Add to create one.');
-      setViewMode(true);
-    }
-  };
+  
 
   const handleAdd = () => {
     setViewMode(false);
@@ -461,43 +451,11 @@ export const ShiftSystemDefinition: React.FC = () => {
     setSaveMessage('Fields unlocked for editing. Make your changes and save.');
   };
 
-  const addPattern = () => {
-    setPatterns((prev) => {
-      const next = [...prev];
-      const idx = next.length;
-      next.push({
-        patternName: `Pattern ${idx + 1}`,
-        numberOfShifts: 3,
-        shiftNames: makeDefaultShiftNames(3),
-        rotationOrder: [0, 1, 2],
-        startDate: '',
-        startTime: '08:00',
-        durationHours: 12,
-        shiftColors: defaultPalette.slice(0, 3),
-      });
-      return next;
-    });
-    setSelectedPatternIndex((prev) => prev + 1);
-  };
+  
 
-  const deleteSelectedPattern = () => {
-    setPatterns((prev) => {
-      if (prev.length <= 1) return prev; // keep at least one
-      const next = [...prev];
-      next.splice(selectedPatternIndex, 1);
-      return next;
-    });
-    setSelectedPatternIndex((prev) => Math.max(0, prev - 1));
-  };
+  
 
-  const setPatternName = (value: string) => {
-    setPatterns((prev) => {
-      const next = [...prev];
-      const p = { ...next[selectedPatternIndex], patternName: value };
-      next[selectedPatternIndex] = p;
-      return next;
-    });
-  };
+  
 
   const handleSave = async () => {
     setSaveMessage('');

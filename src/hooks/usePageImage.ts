@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect , useCallback} from 'react';
 import { getSupabaseClient } from '../lib/supabase/client';
 
 interface PageImage {
@@ -50,7 +50,7 @@ export const usePageImage = (pageName: string, fallbackImagePath?: string): UseP
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchPageImage = async () => {
+  const fetchPageImage = useCallback(async () => {
     if (!pageName) {
       setError('Page name is required');
       setLoading(false);
@@ -109,11 +109,11 @@ export const usePageImage = (pageName: string, fallbackImagePath?: string): UseP
     } finally {
       setLoading(false);
     }
-  };
+  }, [fallbackImagePath, pageName, setImageUrl]);
 
   useEffect(() => {
     fetchPageImage();
-  }, [pageName, fallbackImagePath]);
+  }, [pageName, fallbackImagePath, fetchPageImage]);
 
   return {
     imageUrl,

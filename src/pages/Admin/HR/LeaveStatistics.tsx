@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo , useCallback} from 'react';
 import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -1085,16 +1085,6 @@ export const LeaveStatistics: React.FC = () => {
   // Chart refresh functionality
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
-  // Load data on component mount and when filters change
-  useEffect(() => {
-    fetchDepartments();
-    loadStatistics();
-    
-    if (viewMode !== 'basic') {
-      loadEnhancedChartData();
-    }
-  }, [selectedDepartment, selectedYear, selectedMonth, viewMode]);
-
   // Auto-refresh every 5 minutes when in enhanced mode
   useEffect(() => {
     if (viewMode === 'enhanced') {
@@ -1141,7 +1131,7 @@ export const LeaveStatistics: React.FC = () => {
 
   const fetchDepartments = loadDepartments;
 
-  const loadStatistics = async () => {
+  const loadStatistics = useCallback(async () => {
     try {
       setLoading(true);
       
@@ -1179,7 +1169,17 @@ export const LeaveStatistics: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedDepartment, selectedMonth, selectedYear]);
+
+  // Load data on component mount and when filters change
+  useEffect(() => {
+    fetchDepartments();
+    loadStatistics();
+    
+    if (viewMode !== 'basic') {
+      loadEnhancedChartData();
+    }
+  }, [selectedDepartment, selectedYear, selectedMonth, viewMode, fetchDepartments, loadStatistics]);
 
   const loadEnhancedChartData = async () => {
     try {
@@ -1217,15 +1217,7 @@ export const LeaveStatistics: React.FC = () => {
   };
 
   // Prepare standard DACO logo with page image fallback
-  const getLogoForPDF = async (): Promise<string | null> => {
-    try {
-      const logo = await getPDFLogo(imageUrl || undefined);
-      return logo || null;
-    } catch (e) {
-      console.warn('Failed to load logo for PDF:', e);
-      return null;
-    }
-  };
+  
 
   const handlePrint = async () => {
     if (!statistics) return;
@@ -1343,7 +1335,7 @@ export const LeaveStatistics: React.FC = () => {
       // Finalize pages: remove trailing blanks and add accurate page numbers
       try {
         cleanupTrailingBlankPages(doc);
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       applyFinalPageNumbers(doc, {
         departmentName: 'King Fahd International Airport',
         departmentType: 'Airport Rescue & Fire Fighting Services',

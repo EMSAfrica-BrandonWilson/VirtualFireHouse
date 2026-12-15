@@ -38,7 +38,7 @@ async function testDatabaseConnection() {
     
     // Test 2: Check table structure
     console.log('\n2. Testing table structure...');
-    const { data: structureData, error: structureError } = await supabase
+    const { error: structureError } = await supabase
       .from('daily_vehicle_records')
       .select('id, record_date, vehicles_data, created_by, updated_by, created_at, updated_at')
       .limit(1);

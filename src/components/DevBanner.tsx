@@ -34,7 +34,7 @@ export const DevBanner: React.FC = () => {
         Key length: {String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').length}
       </div>
       <button
-        onClick={() => { try { resetSupabaseClient(); } catch {}; window.location.reload(); }}
+        onClick={() => { try { resetSupabaseClient(); } catch { /* Best-effort operation; errors are intentionally ignored. */ }; window.location.reload(); }}
         style={{
           marginTop: 8,
           padding: '6px 10px',

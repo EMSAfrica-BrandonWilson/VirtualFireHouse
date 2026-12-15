@@ -184,7 +184,7 @@ export const DropdownOptionsModal: React.FC<DropdownOptionsModalProps> = ({
   };
 
   const toggleAll = () => {
-    setSelectedIndices(prev => (isAllSelected ? [] : options.map((_, i) => i)));
+    setSelectedIndices(_prev => (isAllSelected ? [] : options.map((_, i) => i)));
   };
 
   const handleBulkDelete = () => {

@@ -135,7 +135,7 @@ export const Register: React.FC = () => {
               body: { to: adminEmail, subject: 'New VirtualFireHouse Access Request', message: `A new user has requested access: ${requesterName} (${requesterEmail}). Approve at /admin/user-role-management.` }
             });
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         
         // Clear form on successful registration
         setFormData({

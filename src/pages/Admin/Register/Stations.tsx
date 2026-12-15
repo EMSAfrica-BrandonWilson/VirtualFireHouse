@@ -1,18 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { supabase } from '../../../lib/supabase';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import { 
-  setupVFHStandardPDF,
-  addStandardizedLogo,
-  addStandardizedHeader,
-  createStandardizedFooter
-} from '../../../utils/pdfReportHelper';
-import { initializePDFFontsSync } from '../../../utils/pdfFonts';
 import { isAdmin } from '../../../utils/adminCheck';
-import { getPDFLogo } from '../../../utils/companyLogo';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -90,28 +80,7 @@ const HeaderImage = styled.img`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const ImagePlaceholder = styled.div`
-  width: 224px;
-  height: 280px;
-  max-width: 224px;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  color: #666;
-  text-align: center;
-  flex-direction: column;
-  gap: 8px;
 
-  &::before {
-    content: '📷';
-    font-size: 32px;
-    opacity: 0.5;
-  }
-`;
 
 const FormSection = styled.div`
   margin-bottom: 3rem;
@@ -121,13 +90,7 @@ const FormSection = styled.div`
   background-color: #fafafa;
 `;
 
-const StationListSection = styled.div`
-  margin-top: 3rem;
-  padding: 20px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  background-color: #f9f9f9;
-`;
+
 
 const ThreeColumnRow = styled.div`
   display: grid;
@@ -278,27 +241,7 @@ const RefreshButton = styled.button`
   }
 `;
 
-const PrintButton = styled.button`
-  background-color: #FF9900;
-  color: white;
-  padding: 8px 16px;
-  border: none;
-  border-radius: 4px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-left: 10px;
-  
-  &:hover {
-    background-color: #E68A00;
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
+
 
 const ErrorMessage = styled.div`
   background-color: #fee;
@@ -330,27 +273,7 @@ const InfoMessage = styled.div`
   font-size: 14px;
 `;
 
-const StationTable = styled.table`
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 15px;
-  
-  th, td {
-    padding: 12px;
-    text-align: left;
-    border-bottom: 1px solid #ddd;
-  }
-  
-  th {
-    background-color: #1177BB;
-    color: white;
-    font-weight: 600;
-  }
-  
-  tr:hover {
-    background-color: #f5f5f5;
-  }
-`;
+
 
 const SubTitle = styled.h2`
   font-size: 1.5rem;
@@ -359,22 +282,7 @@ const SubTitle = styled.h2`
   margin-bottom: 15px;
 `;
 
-const EditButton = styled.button`
-  background-color: #ffc107;
-  color: #212529;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-right: 5px;
-  
-  &:hover {
-    background-color: #e0a800;
-  }
-`;
+
 
 const DeleteButton = styled.button`
   background-color: #dc3545;
@@ -479,7 +387,7 @@ interface FireStation {
 }
 
 export const RegisterStations: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
 
   const [stationData, setStationData] = useState<FireStationFormData>({
     departmentId: '',
@@ -503,17 +411,17 @@ export const RegisterStations: React.FC = () => {
   const [departmentAllocationInfo, setDepartmentAllocationInfo] = useState<DepartmentAllocationInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [departmentsLoading, setDepartmentsLoading] = useState(false);
-  const [stationsLoading, setStationsLoading] = useState(false);
+  const [_stationsLoading, setStationsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
   const [isEditing, setIsEditing] = useState(false);
   const [editingStationId, setEditingStationId] = useState<number | null>(null);
-  const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
-  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [_deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
+  const [_isGeneratingPDF, _setIsGeneratingPDF] = useState(false);
+  const [_currentUser, setCurrentUser] = useState<any>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [stationToDelete, setStationToDelete] = useState<FireStation | null>(null);
+  const [stationToDelete, _setStationToDelete] = useState<FireStation | null>(null);
 
   // Load current user
   const loadCurrentUser = async () => {
@@ -573,24 +481,8 @@ export const RegisterStations: React.FC = () => {
         setSuccess('');
         editLoadedRef.current = true;
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, []);
-
-  useEffect(() => {
-    if (isEditing && editingStationId && stationData.departmentId) {
-      loadDepartmentAllocationInfo(stationData.departmentId, String(editingStationId));
-      try { sessionStorage.removeItem('editing_station'); } catch {}
-    }
-  }, [isEditing, editingStationId, stationData.departmentId]);
-
-  // Load department allocation info when department is selected
-  useEffect(() => {
-    if (stationData.departmentId) {
-      loadDepartmentAllocationInfo(stationData.departmentId);
-    } else {
-      setDepartmentAllocationInfo(null);
-    }
-  }, [stationData.departmentId]);
 
   const loadDepartments = async () => {
     setDepartmentsLoading(true);
@@ -609,7 +501,7 @@ export const RegisterStations: React.FC = () => {
     }
   };
 
-  const loadDepartmentAllocationInfo = async (departmentId: string, excludeStationId?: string) => {
+  const loadDepartmentAllocationInfo = useCallback(async (departmentId: string, excludeStationId?: string) => {
     try {
       const deptId = parseInt(departmentId);
       const dept = departments.find(d => d.id === deptId || d.id.toString() === departmentId);
@@ -650,7 +542,23 @@ export const RegisterStations: React.FC = () => {
       console.error('Allocation info computation failed:', error);
       setDepartmentAllocationInfo(null);
     }
-  };
+  }, [departments, stations]);
+
+  // Load department allocation info when department is selected
+  useEffect(() => {
+    if (stationData.departmentId) {
+      loadDepartmentAllocationInfo(stationData.departmentId);
+    } else {
+      setDepartmentAllocationInfo(null);
+    }
+  }, [stationData.departmentId, loadDepartmentAllocationInfo]);
+
+  useEffect(() => {
+    if (isEditing && editingStationId && stationData.departmentId) {
+      loadDepartmentAllocationInfo(stationData.departmentId, String(editingStationId));
+      try { sessionStorage.removeItem('editing_station'); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+    }
+  }, [isEditing, editingStationId, stationData.departmentId, loadDepartmentAllocationInfo]);
 
   const loadStations = async () => {
     setStationsLoading(true);
@@ -701,15 +609,6 @@ export const RegisterStations: React.FC = () => {
     setSuccess('');
 
     try {
-      let stationPictureData = null;
-      let fileName = null;
-
-      // Handle file upload if a picture is selected
-      if (stationData.stationPicture) {
-        stationPictureData = await fileToBase64(stationData.stationPicture);
-        fileName = stationData.stationPicture.name;
-      }
-
       if (isEditing && editingStationId) {
         const payload: any = {
           department_id: parseInt(stationData.departmentId),
@@ -829,55 +728,11 @@ export const RegisterStations: React.FC = () => {
     }
   };
 
-  // Helper function to convert file to base64
-  const fileToBase64 = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = error => reject(error);
-    });
-  };
-
   // Helper function to convert image URL to base64
-  const urlToBase64 = (url: string): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(img, 0, 0);
-          resolve(canvas.toDataURL('image/png'));
-        } else {
-          reject(new Error('Could not get canvas context'));
-        }
-      };
-      img.onerror = reject;
-      img.src = url;
-    });
-  };
+  
 
   // Async function to convert logo URL to base64 for PDF
-  const convertLogoToBase64 = async (logoUrl: string | null | undefined): Promise<string | null> => {
-    if (!logoUrl) return null;
-    
-    try {
-      // If it's already a data URL (base64), return as is
-      if (logoUrl.startsWith('data:')) {
-        return logoUrl;
-      }
-      
-      // Convert URL to base64
-      return await urlToBase64(logoUrl);
-    } catch (error) {
-      console.warn('Failed to convert logo to base64:', error);
-      return null;
-    }
-  };
+  
 
   // Function to create menu item for fire station
   const createMenuItem = async (fireStationId: number, stationName: string, departmentId: number) => {
@@ -992,33 +847,9 @@ export const RegisterStations: React.FC = () => {
     if (fileInput) fileInput.value = '';
   };
 
-  const editStation = (station: FireStation) => {
-    setIsEditing(true);
-    setEditingStationId(station.id);
-    setStationData({
-      departmentId: station.department_id.toString(),
-      fireStationName: station.fire_station_name,
-      fireStationCity: station.fire_station_city,
-      fireStationSuburb: station.fire_station_suburb,
-      fireStationStreetName: station.fire_station_street_name,
-      fireStationBuildingNumber: station.fire_station_building_number,
-      fireStationTelephone: station.fire_station_telephone,
-      fireStationContactName: station.fire_station_contact_name,
-      fireStationContactRank: station.fire_station_contact_rank,
-      fireStationContactEmail: station.fire_station_contact_email,
-      fireStationContactTelephone: station.fire_station_contact_telephone,
-      numberOfStationStaff: (station.number_of_station_staff || 0).toString(),
-      numberOfStationVehicles: (station.number_of_station_vehicles || 0).toString(),
-      stationPicture: null
-    });
-    setError('');
-    setSuccess('');
-    
-    // Load allocation info for the selected department, excluding current station
-    loadDepartmentAllocationInfo(station.department_id.toString(), station.id.toString());
-  };
+  
 
-  const deleteStation = async (stationId: number, stationName: string) => {
+  const deleteStation = async (stationId: number, _stationName: string) => {
 
     setDeletingIds(prev => new Set(prev).add(stationId));
     try {
@@ -1052,205 +883,7 @@ export const RegisterStations: React.FC = () => {
     handleRefresh();
   };
 
-  const generatePDF = async () => {
-    if (stations.length === 0) {
-      setError('No fire stations to print. Please register some stations first.');
-      return;
-    }
-
-    setIsGeneratingPDF(true);
-    setError('');
-    setSuccess('');
-
-    try {
-      // Get department information - try multiple approaches
-      let departmentName = 'All Fire Departments';
-      let departmentType = '';
-      let departmentLogo = null;
-      
-      // Check if we have a selected department
-      if (stationData.departmentId) {
-        const selectedDept = departments.find(dept => dept.id.toString() === stationData.departmentId);
-        if (selectedDept) {
-          departmentName = selectedDept.dept_name;
-          // Support both API shapes: department_type and dept_type
-          departmentType = (selectedDept as any).department_type || (selectedDept as any).dept_type || '';
-          departmentLogo = selectedDept.dept_picture_url;
-        }
-      }
-      // If no department selected, check if all stations belong to same department
-      else if (stations.length > 0) {
-        const uniqueDepartments = [...new Set(stations.map(s => s.department_id))];
-        if (uniqueDepartments.length === 1) {
-          // All stations belong to same department
-          const deptId = uniqueDepartments[0];
-          const dept = departments.find(d => d.id === deptId || d.id.toString() === deptId.toString());
-          if (dept) {
-            departmentName = dept.dept_name;
-            // Support both API shapes: department_type and dept_type
-            departmentType = (dept as any).department_type || (dept as any).dept_type || '';
-            departmentLogo = dept.dept_picture_url;
-          }
-      }
-      }
-
-      // Convert logo with DACO company logo fallback when department logo is missing
-      // Prefer centralized logo helper for consistency across reports
-      const departmentLogoBase64 = await getPDFLogo(departmentLogo || undefined);
-
-      // Create new PDF document in landscape orientation
-      const doc = new jsPDF('landscape');
-      // Initialize fonts using reliable built-in Helvetica to avoid unicode cmap errors
-      try {
-        initializePDFFontsSync(doc);
-      } catch (fontError) {
-        console.warn('PDF font initialization failed, continuing with default font:', fontError);
-      }
-      
-      // Calculate totals for summary
-      const totalStaff = stations.reduce((sum, station) => sum + (station.number_of_station_staff || 0), 0);
-      const totalVehicles = stations.reduce((sum, station) => sum + (station.number_of_station_vehicles || 0), 0);
-      const summaryText = `Summary: Total Fire Stations: ${stations.length}, Total Staff Allocated: ${totalStaff}, Total Vehicles Allocated: ${totalVehicles}`;
-      
-      // Setup VFH A4 standard PDF with logo, header, and get table configuration
-      const vfhSetup = setupVFHStandardPDF({
-        doc,
-        logoBase64: departmentLogoBase64,
-        data: {
-          departmentName: departmentName,
-          departmentType: departmentType,
-          reportTitle: "Registered Fire Stations Report",
-          summaryText: summaryText,
-          currentUser: currentUser
-        }
-      });
-
-      // Prepare table data sorted by Station Name
-      const sortedForPdf = [...stations].sort((a, b) =>
-        (a.fire_station_name || '').localeCompare(b.fire_station_name || '')
-      );
-      const tableData = sortedForPdf.map(station => [
-        station.fire_station_name || '-',
-        station.fire_station_city || '-',
-        // Split address into two lines: Suburb on line 1, Street/Building on line 2
-        [
-          station.fire_station_suburb || '',
-          [
-            station.fire_station_building_number || '',
-            station.fire_station_street_name || ''
-          ].filter(Boolean).join(' ')
-        ].filter(Boolean).join('\n') || '-',
-        (station.number_of_station_staff || 0).toString(),
-        (station.number_of_station_vehicles || 0).toString(),
-        station.fire_station_telephone || '-',
-        // Split contact into two lines: Name on line 1, Rank on line 2
-        [
-          station.fire_station_contact_name || '',
-          station.fire_station_contact_rank || ''
-        ].filter(Boolean).join('\n') || '-',
-        station.fire_station_contact_email || '-',
-        station.fire_station_contact_telephone || '-'
-      ]);
-
-      // Create table using VFH A4 standard configuration
-      try {
-        autoTable(doc, {
-          head: [[
-            'Station Name',
-            'City',
-            'Address',
-            'Staff',
-            'Vehicles',
-            'Station Phone',
-            'Contact Person',
-            'Contact Email',
-            'Contact Phone'
-          ]],
-          body: tableData,
-          startY: vfhSetup.tableStartY,
-          ...vfhSetup.tableConfig,
-          didDrawPage: (pageData: any) => {
-            // Get total pages after table is generated
-            const totalPages = doc.getNumberOfPages();
-            
-            // Add header on each page (skip first page as it's already added)
-            if (pageData.pageNumber > 1) {
-              if (departmentLogoBase64) {
-                addStandardizedLogo({ logoBase64: departmentLogoBase64, doc });
-              }
-              addStandardizedHeader({ 
-                doc, 
-                data: {
-                  departmentName: departmentName,
-                  departmentType: departmentType,
-                  reportTitle: "Registered Fire Stations Report",
-                  summaryText: summaryText,
-                  currentUser: currentUser
-                }
-              });
-            }
-            
-            // Add footer on every page
-            createStandardizedFooter({ 
-              doc, 
-              data: {
-                departmentName: departmentName,
-                departmentType: departmentType,
-                reportTitle: "Registered Fire Stations Report",
-                summaryText: summaryText,
-                currentUser: currentUser
-              }, 
-              pageData, 
-              totalPages 
-            });
-          }
-        });
-      } catch (tableError) {
-        console.error('Error generating PDF table:', tableError);
-        throw tableError;
-      }
-      // Generate filename and save to sessionStorage
-      // Prefer direct Blob URL navigation to avoid sessionStorage quota limits
-      try {
-        const pdfBlob = doc.output('blob');
-        const blobUrl = URL.createObjectURL(pdfBlob);
-        try {
-          sessionStorage.setItem('pdf_source_section', 'Admin - Register');
-          sessionStorage.setItem('pdf_source_path', '/admin/register/stations/process');
-        } catch {}
-        // Preserve left menu context while in PDF Viewer
-        sessionStorage.setItem('pdf_source_section', '/admin/register/stations');
-        sessionStorage.setItem('pdf_source_path', '/admin/register/stations/process');
-        navigate(`/pdf-viewer/${encodeURIComponent(blobUrl)}`);
-        setSuccess(`PDF report generated successfully! (${stations.length} stations included)`);
-        return;
-      } catch (blobError) {
-        console.error('Error generating PDF blob:', blobError);
-        // As a last resort, attempt data URI storage if blob creation fails
-        try {
-          const pdfDataUri = doc.output('datauristring');
-          const fileName = 'registered_fire_stations_report.pdf';
-          const pdfKey = `pdf_${fileName}`;
-          clearOldPDFsFromStorage();
-          sessionStorage.setItem(pdfKey, pdfDataUri);
-          // Preserve left menu context while in PDF Viewer
-          sessionStorage.setItem('pdf_source_section', '/admin/register/stations');
-          sessionStorage.setItem('pdf_source_path', '/admin/register/stations/process');
-          navigate(`/pdf-viewer/${pdfKey}`);
-          setSuccess(`PDF report generated successfully! (${stations.length} stations included)`);
-          return;
-        } catch (fallbackError) {
-          console.error('Failed to generate PDF via blob or data URI:', fallbackError);
-          throw fallbackError;
-        }
-      }
-    } catch (error: any) {
-      console.error('Error generating PDF:', error);
-      setError('Failed to generate PDF report. Please try again.');
-    } finally {
-      setIsGeneratingPDF(false);
-    }
-  };
+  
 
   return (
     <MainContent aria-label="Main content">
@@ -1557,17 +1190,4 @@ export const RegisterStations: React.FC = () => {
   );
 };
   // Remove previously stored PDFs to free sessionStorage space
-  const clearOldPDFsFromStorage = () => {
-    try {
-      const keysToRemove: string[] = [];
-      for (let i = 0; i < sessionStorage.length; i++) {
-        const key = sessionStorage.key(i) || '';
-        if (key.startsWith('pdf_') || key.startsWith('pdf_certificate_')) {
-          keysToRemove.push(key);
-        }
-      }
-      keysToRemove.forEach(k => sessionStorage.removeItem(k));
-    } catch (err) {
-      console.warn('Failed clearing old PDFs from sessionStorage:', err);
-    }
-  };
+  

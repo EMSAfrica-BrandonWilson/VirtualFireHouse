@@ -335,7 +335,7 @@ interface ItemFormData {
 }
 
 export const StaffEquipmentIssued: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
   const [uniformItems, setUniformItems] = useState<UniformItem[]>([]);
   const [ppeItems, setPPEItems] = useState<PPEItem[]>([]);

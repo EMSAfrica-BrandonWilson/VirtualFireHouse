@@ -1,4 +1,6 @@
+import { useCallback } from 'react';
 import { useState, useEffect, useRef } from 'react';
+import type * as React from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../hooks/usePageImage';
 import { supabase } from '../../../lib/supabase';
@@ -106,12 +108,7 @@ const Title = styled.h1`
   margin-bottom: 10px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+
 
 const Divider = styled.hr`
   width: 100%;
@@ -390,22 +387,7 @@ const DayHeaderRow = styled.div`
   gap: 6px;
 `;
 
-const NoteInput = styled.textarea`
-  width: 100%;
-  min-height: 44px;
-  font-size: 12px;
-  padding: 6px 8px;
-  border: 1px solid #ced4da;
-  border-radius: 4px;
-  resize: vertical;
-  color: #333;
-  background: #fff;
-  margin-top: 6px;
 
-  &::placeholder {
-    color: #888;
-  }
-`;
 
 const Legend = styled.div`
   margin-top: 20px;
@@ -508,11 +490,11 @@ export function ShiftSystems() {
   const [definitionName, setDefinitionName] = useState<string | null>(null);
   const [definitions, setDefinitions] = useState<ShiftSystemDefinitionRow[]>([]);
   const [definitionsLoading, setDefinitionsLoading] = useState<boolean>(false);
-  const [definitionsError, setDefinitionsError] = useState<string>('');
+  const [_definitionsError, setDefinitionsError] = useState<string>('');
   const [initialized, setInitialized] = useState<boolean>(false);
-  const [notes, setNotes] = useState<Record<string, string>>({});
-  const [notesLoading, setNotesLoading] = useState<boolean>(false);
-  const [notesError, setNotesError] = useState<string>('');
+  const [_notes, setNotes] = useState<Record<string, string>>({});
+  const [_notesLoading, setNotesLoading] = useState<boolean>(false);
+  const [_notesError, setNotesError] = useState<string>('');
   const [saudiHolidays, setSaudiHolidays] = useState<Set<string>>(new Set());
   const [saudiHolidayNames, setSaudiHolidayNames] = useState<Record<string, string>>({});
   // Saved default selection for the Shift Calendar dropdown
@@ -636,7 +618,7 @@ export function ShiftSystems() {
         }
         setSaudiHolidays(setVals);
         setSaudiHolidayNames(names);
-      } catch (err) {
+      } catch  {
         try {
           const raw = localStorage.getItem('saudi_public_holidays');
           if (raw) {
@@ -692,7 +674,7 @@ export function ShiftSystems() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentDate.getFullYear()]);
 
-  const getMonthRangeYMD = (d: Date) => {
+  const getMonthRangeYMD = useCallback((d: Date) => {
     const y = d.getFullYear();
     const m = d.getMonth();
     const start = new Date(y, m, 1);
@@ -703,68 +685,7 @@ export function ShiftSystems() {
       year: y,
       monthIndex: m,
     };
-  };
-
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      setLoading(true);
-      try {
-        // Load all available definitions first
-        const defs = await loadAllShiftDefinitions();
-
-        // Read saved default selection from localStorage
-        const key = user ? `defaultShiftSystem:${user.id}` : 'defaultShiftSystem:guest';
-        const saved = localStorage.getItem(key);
-        if (saved) {
-          setDefaultDefinition(saved);
-          if (saved === '__operational__') {
-            // Use operational shifts
-            setDefinitionName(null);
-            setUseDefinition(false);
-            await loadShifts();
-          } else {
-            // Try to find and apply the saved definition from freshly loaded list
-            const row = defs.find(d => d.system_name === saved);
-            if (row) {
-              applyDefinitionRow(row);
-              setLoading(false);
-            } else {
-              // Saved value not found; fall back to active definition from server
-              const usedDef = await loadActiveShiftSystemDefinition();
-              if (!usedDef) {
-                await loadShifts();
-              } else {
-                setLoading(false);
-              }
-            }
-          }
-        } else {
-          // No saved default; use active server-side definition if present, otherwise operational_shifts
-          const usedDef = await loadActiveShiftSystemDefinition();
-          if (!usedDef) {
-            await loadShifts();
-          } else {
-            setLoading(false);
-          }
-        }
-      } finally {
-        if (mounted) setInitialized(true);
-      }
-    })();
-    return () => { mounted = false; };
   }, []);
-
-  useEffect(() => {
-    // Defer month-based loads until initial load completes
-    if (!initialized) return;
-    // If using a saved definition to drive the calendar, skip loading operational_shifts
-    if (!useDefinition) {
-      loadShifts();
-    } else {
-      setLoading(false);
-    }
-  }, [currentDate, initialized, useDefinition]);
 
   useEffect(() => {
     // Load any existing notes for the displayed month for the current user
@@ -797,7 +718,7 @@ export function ShiftSystems() {
           try {
             const cachedMap = JSON.parse(cached);
             Object.assign(map, cachedMap);
-          } catch {}
+          } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         }
 
         setNotes(map);
@@ -810,62 +731,26 @@ export function ShiftSystems() {
             const cached = localStorage.getItem(cacheKey);
             if (cached) setNotes(JSON.parse(cached));
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       } finally {
         setNotesLoading(false);
       }
     };
 
     loadNotesForMonth();
-  }, [currentDate, user?.id]);
+  }, [currentDate, user?.id, getMonthRangeYMD, user]);
 
-  const saveNoteForDate = async (dateStr: string, text: string) => {
-    if (!user) return;
-    const trimmed = text.trim();
-    const { year, monthIndex } = getMonthRangeYMD(parseYMDLocal(dateStr));
-    const cacheKey = `notes:${user.id}:${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+  
 
-    try {
-      if (trimmed.length > 0) {
-        await supabase
-          .from('user_day_notes')
-          .upsert({ user_id: user.id, date: dateStr, note: trimmed }, { onConflict: 'user_id,date' });
-      } else {
-        await supabase
-          .from('user_day_notes')
-          .delete()
-          .eq('user_id', user.id)
-          .eq('date', dateStr);
-      }
-    } catch (err) {
-      console.warn('Supabase note save failed, using localStorage cache:', err);
-      try {
-        const existing = localStorage.getItem(cacheKey);
-        const map = existing ? JSON.parse(existing) : {};
-        if (trimmed.length > 0) {
-          map[dateStr] = trimmed;
-        } else {
-          delete map[dateStr];
-        }
-        localStorage.setItem(cacheKey, JSON.stringify(map));
-      } catch {}
-    }
-  };
+  
 
-  const handleNoteChange = (dateStr: string, value: string) => {
-    setNotes(prev => ({ ...prev, [dateStr]: value }));
-  };
-
-  const handleNoteBlur = (dateStr: string) => {
-    const text = notes[dateStr] || '';
-    saveNoteForDate(dateStr, text);
-  };
+  
 
   useEffect(() => {
     loadDepartmentLogo();
   }, []);
 
-  const loadShifts = async () => {
+  const loadShifts = useCallback(async () => {
     // If a shift system definition is active, avoid loading operational_shifts
     if (useDefinition) {
       setLoading(false);
@@ -896,7 +781,18 @@ export function ShiftSystems() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [useDefinition]);
+
+  useEffect(() => {
+    // Defer month-based loads until initial load completes
+    if (!initialized) return;
+    // If using a saved definition to drive the calendar, skip loading operational_shifts
+    if (!useDefinition) {
+      loadShifts();
+    } else {
+      setLoading(false);
+    }
+  }, [currentDate, initialized, useDefinition, loadShifts]);
 
   const loadDepartmentLogo = async () => {
     try {
@@ -913,7 +809,7 @@ export function ShiftSystems() {
   };
 
   // Prefer saved shift system definition: system name, start date, rotation order, and colors
-  const loadActiveShiftSystemDefinition = async (): Promise<boolean> => {
+  const loadActiveShiftSystemDefinition = useCallback(async (): Promise<boolean> => {
     try {
       const { data, error: defErr } = await supabase
         .from('02_admin_shift_system_definitions')
@@ -977,9 +873,9 @@ export function ShiftSystems() {
       setUseDefinition(false);
       return false;
     }
-  };
+  }, []);
 
-  const loadAllShiftDefinitions = async (): Promise<ShiftSystemDefinitionRow[]> => {
+  const loadAllShiftDefinitions = useCallback(async (): Promise<ShiftSystemDefinitionRow[]> => {
     try {
       setDefinitionsLoading(true);
       setDefinitionsError('');
@@ -999,9 +895,9 @@ export function ShiftSystems() {
     } finally {
       setDefinitionsLoading(false);
     }
-  };
+  }, []);
 
-  const applyDefinitionRow = (row: ShiftSystemDefinitionRow) => {
+  const applyDefinitionRow = useCallback((row: ShiftSystemDefinitionRow) => {
     const { system_name, number_of_shifts, start_date, rotation_order, shift_names, shift_colors } = row;
     if (!start_date || !rotation_order || !shift_names || !shift_colors || !number_of_shifts || number_of_shifts < 1) {
       setUseDefinition(false);
@@ -1033,7 +929,57 @@ export function ShiftSystems() {
     setShifts(synthetic);
     setUseDefinition(true);
     setLoading(false);
-  };
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      setLoading(true);
+      try {
+        // Load all available definitions first
+        const defs = await loadAllShiftDefinitions();
+
+        // Read saved default selection from localStorage
+        const key = user ? `defaultShiftSystem:${user.id}` : 'defaultShiftSystem:guest';
+        const saved = localStorage.getItem(key);
+        if (saved) {
+          setDefaultDefinition(saved);
+          if (saved === '__operational__') {
+            // Use operational shifts
+            setDefinitionName(null);
+            setUseDefinition(false);
+            await loadShifts();
+          } else {
+            // Try to find and apply the saved definition from freshly loaded list
+            const row = defs.find(d => d.system_name === saved);
+            if (row) {
+              applyDefinitionRow(row);
+              setLoading(false);
+            } else {
+              // Saved value not found; fall back to active definition from server
+              const usedDef = await loadActiveShiftSystemDefinition();
+              if (!usedDef) {
+                await loadShifts();
+              } else {
+                setLoading(false);
+              }
+            }
+          }
+        } else {
+          // No saved default; use active server-side definition if present, otherwise operational_shifts
+          const usedDef = await loadActiveShiftSystemDefinition();
+          if (!usedDef) {
+            await loadShifts();
+          } else {
+            setLoading(false);
+          }
+        }
+      } finally {
+        if (mounted) setInitialized(true);
+      }
+    })();
+    return () => { mounted = false; };
+  }, [applyDefinitionRow, loadActiveShiftSystemDefinition, loadAllShiftDefinitions, loadShifts, user]);
 
   const handleDefinitionChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value;
@@ -1218,10 +1164,10 @@ export function ShiftSystems() {
       const date = new Date(year, month, day);
       const dayShifts = getShiftsForDate(date);
       const isTodayDate = isToday(date);
-      const ymd = formatDateYMDLocal(date);
+      void (formatDateYMDLocal(date));
       const isHolidayCurrent = isSaudiHoliday(date);
       const holidayNameCurrent = getSaudiHolidayName(date);
-      const firstShift = dayShifts[0];
+      void (dayShifts[0]);
 
       days.push(
         <DayCell key={`current-${day}`} $isToday={isTodayDate} $isCurrentMonth={true} $isHoliday={isHolidayCurrent}>

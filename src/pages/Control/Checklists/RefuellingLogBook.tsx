@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { getSupabaseClient } from '../../../lib/supabase/client';
 import { supabase } from '../../../lib/supabase';
@@ -79,25 +79,9 @@ const Paragraph = styled.p`
   margin-bottom: 15px;
 `;
 
-const HeaderImage = styled.img`
-  width: 224px;
-  height: auto;
-  max-width: 224px;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-`;
 
-const ImagePlaceholder = styled.div`
-  width: 224px;
-  height: 160px;
-  background: #f5f5f5;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #666;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-`;
+
+
 
 const ChecklistCard = styled.div`
   background: #f8f9fa;
@@ -347,14 +331,10 @@ export const RefuellingLogBook: React.FC = () => {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [dropdownsLoading, setDropdownsLoading] = useState(false);
+  const [_dropdownsLoading, setDropdownsLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [validationErrors, setValidationErrors] = useState<{[key: string]: string}>({});
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   const fetchEdge = async (name: string) => {
     const client = supabase;
@@ -378,7 +358,7 @@ export const RefuellingLogBook: React.FC = () => {
     return { data: json, error: null };
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setDropdownsLoading(true);
     setErrorMessage('');
     
@@ -436,7 +416,11 @@ export const RefuellingLogBook: React.FC = () => {
     } finally {
       setDropdownsLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
   
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -535,7 +519,7 @@ export const RefuellingLogBook: React.FC = () => {
       
       // Clear success message after 5 seconds
       setTimeout(() => setSuccessMessage(''), 5000);
-    } catch (error) {
+    } catch  {
       setErrorMessage('Failed to save refuelling log. Please try again.');
     } finally {
       setIsSubmitting(false);

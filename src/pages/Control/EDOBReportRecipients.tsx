@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
@@ -152,40 +152,13 @@ const Input = styled.input`
   }
 `;
 
-const StaffList = styled.div`
-  margin-top: 15px;
-  max-height: 300px;
-  overflow-y: auto;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  background: white;
-`;
 
-const StaffItem = styled.div`
-  padding: 12px;
-  border-bottom: 1px solid #eee;
-  cursor: pointer;
-  transition: background-color 0.2s;
-  
-  &:hover {
-    background-color: #f5f5f5;
-  }
-  
-  &:last-child {
-    border-bottom: none;
-  }
-`;
 
-const StaffName = styled.div`
-  font-weight: bold;
-  color: #333;
-  margin-bottom: 4px;
-`;
 
-const StaffInfo = styled.div`
-  font-size: 13px;
-  color: #666;
-`;
+
+
+
+
 
 const SelectedStaffDisplay = styled.div`
   margin-top: 15px;
@@ -201,11 +174,7 @@ const SelectedStaffName = styled.div`
   margin-bottom: 8px;
 `;
 
-const SelectedStaffEmail = styled.div`
-  font-size: 14px;
-  color: #333;
-  margin-bottom: 4px;
-`;
+
 
 const SelectedStaffDetails = styled.div`
   font-size: 13px;
@@ -219,12 +188,7 @@ const LoadingText = styled.div`
   font-style: italic;
 `;
 
-const NoResultsText = styled.div`
-  padding: 20px;
-  text-align: center;
-  color: #999;
-  font-style: italic;
-`;
+
 
 // Modal Styles
 const ModalOverlay = styled.div`
@@ -280,12 +244,12 @@ const ModalButton = styled.button`
   }
 `;
 
-const PDFReportType = {
+const PDF_REPORT_TYPES = {
   DAILY_BRIEF: 'daily-brief',
   EMERGENCY_INCIDENTS: 'emergency-incidents'
 } as const;
 
-type PDFReportType = typeof PDFReportType[keyof typeof PDFReportType];
+type PDFReportType = typeof PDF_REPORT_TYPES[keyof typeof PDF_REPORT_TYPES];
 
 interface PDFReport {
   type: PDFReportType;
@@ -309,13 +273,13 @@ export const EDOBReportRecipients: React.FC = () => {
   const [selectedReport, setSelectedReport] = useState<PDFReportType | ''>('');
   const [availableReports] = useState<PDFReport[]>([
     {
-      type: PDFReportType.DAILY_BRIEF,
+      type: PDF_REPORT_TYPES.DAILY_BRIEF,
       name: 'eDOB Daily Brief Report',
       description: 'Emergency & Standby Incidents Daily Brief',
       path: '/control/daily-occurrence-book/emergency-reports'
     },
     {
-      type: PDFReportType.EMERGENCY_INCIDENTS,
+      type: PDF_REPORT_TYPES.EMERGENCY_INCIDENTS,
       name: 'eDOB Emergency Incident Reports',
       description: 'Emergency Incident Reports',
       path: '/control/daily-occurrence-book/emergency-reports'
@@ -325,7 +289,7 @@ export const EDOBReportRecipients: React.FC = () => {
   // State for staff search
   const [searchTerm, setSearchTerm] = useState('');
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
-  const [filteredStaff, setFilteredStaff] = useState<StaffMember[]>([]);
+  const [_filteredStaff, setFilteredStaff] = useState<StaffMember[]>([]);
   const [loadingStaff, setLoadingStaff] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null);
 
@@ -350,12 +314,6 @@ export const EDOBReportRecipients: React.FC = () => {
     email: string;
     reportName: string;
   } | null>(null);
-
-  // Load staff members and recipients on component mount
-  useEffect(() => {
-    loadStaffMembers();
-    loadRecipients();
-  }, []);
 
   // Filter staff based on search term (real-time filtering)
   useEffect(() => {
@@ -383,7 +341,7 @@ export const EDOBReportRecipients: React.FC = () => {
 
 
 
-  const loadStaffMembers = async () => {
+  const loadStaffMembers = useCallback(async () => {
     setLoadingStaff(true);
     try {
       console.log('Loading staff from 02_admin_staff_1_registration table...');
@@ -426,9 +384,9 @@ export const EDOBReportRecipients: React.FC = () => {
     } finally {
       setLoadingStaff(false);
     }
-  };
+  }, [showModal]);
 
-  const loadRecipients = async () => {
+  const loadRecipients = useCallback(async () => {
     setLoadingRecipients(true);
     try {
       console.log('Loading recipients from report_recipients table...');
@@ -454,14 +412,17 @@ export const EDOBReportRecipients: React.FC = () => {
     } finally {
       setLoadingRecipients(false);
     }
-  };
+  }, [showModal]);
+
+  // Load staff members and recipients on component mount
+  useEffect(() => {
+    loadStaffMembers();
+    loadRecipients();
+  }, [loadRecipients, loadStaffMembers]);
 
 
 
-  const handleStaffSelect = (staff: StaffMember) => {
-    setSelectedStaff(staff);
-    setSearchTerm('');
-  };
+  
 
   const handleAddRecipient = async () => {
     if (!selectedStaff || !selectedReport) return;

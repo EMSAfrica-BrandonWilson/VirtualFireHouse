@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../../hooks/usePageImage';
 import { useNavigate } from 'react-router-dom';
@@ -193,12 +193,6 @@ export const StaffReportRedShift: React.FC = () => {
     loadRedShiftId();
   }, []);
 
-  useEffect(() => {
-    if (redShiftId !== null) {
-      loadStaff();
-    }
-  }, [redShiftId]);
-
   const loadRedShiftId = async () => {
     try {
       const { data, error } = await supabase
@@ -215,7 +209,7 @@ export const StaffReportRedShift: React.FC = () => {
     }
   };
 
-  const loadStaff = async () => {
+  const loadStaff = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -233,7 +227,13 @@ export const StaffReportRedShift: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [redShiftId]);
+
+  useEffect(() => {
+    if (redShiftId !== null) {
+      loadStaff();
+    }
+  }, [redShiftId, loadStaff]);
 
   const handleEdit = (staffMember: StaffMember) => {
     sessionStorage.setItem('current_staff_id', staffMember.staff_id.toString());

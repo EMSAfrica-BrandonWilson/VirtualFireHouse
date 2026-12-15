@@ -61,25 +61,9 @@ const Paragraph = styled.p`
   margin-bottom: 15px;
 `;
 
-const HeaderImage = styled.img`
-  width: 224px;
-  height: auto;
-  max-width: 224px;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-`;
 
-const ImagePlaceholder = styled.div`
-  width: 224px;
-  height: 160px;
-  background: #f5f5f5;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #666;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-`;
+
+
 
 const SubTitle = styled.h2`
   font-size: 1.5rem;

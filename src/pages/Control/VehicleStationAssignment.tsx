@@ -1,13 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { usePageImage } from '../../hooks/usePageImage';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
-import { formatDateTime, formatDateTimeReadable } from '../../lib/utils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { setupVFHStandardPDF, createStandardizedFooter } from '../../utils/pdfReportHelper';
+import { setupVFHStandardPDF } from '../../utils/pdfReportHelper';
 import { getCompanyLogo } from '../../utils/companyLogo';
 import { Modal } from '../../components/UI/Modal';
 
@@ -437,7 +436,7 @@ export const VehicleStationAssignment: React.FC = () => {
   const [editableStatus, setEditableStatus] = useState<{[key: string]: string}>({});
   const [editableReadiness, setEditableReadiness] = useState<{[key: string]: string}>({});
   const [editableStationAssignment, setEditableStationAssignment] = useState<{[key: string]: string}>({});
-  const [fireStations, setFireStations] = useState<any[]>([]);
+  const [_fireStations, setFireStations] = useState<any[]>([]);
   const [filters, setFilters] = useState({
     status: 'All',
     readiness: 'All',
@@ -447,24 +446,56 @@ export const VehicleStationAssignment: React.FC = () => {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showHistoricalModal, setShowHistoricalModal] = useState(false);
 
-  useEffect(() => {
-    // Check for new day and copy assignments if needed, then load latest data
-    const initializeWithNewDayCheck = async () => {
-      await checkAndHandleNewDay(); // Check if it's a new day and copy if needed
-      await loadLatestAssignments(); // Load the latest data (including any copied assignments)
-      await loadFireStations();
-      setHasUnsavedChanges(false);
-    };
-    
-    initializeWithNewDayCheck();
-  }, []); // Load on initial mount only
-  
-  useEffect(() => {
-    // Reload when user manually changes date
-    loadAssignments();
-  }, [selectedDate]);
+  const showMessage = useCallback((type: 'success' | 'error' | 'info', text: string) => {
+    setMessage({ type, text });
+    setTimeout(() => setMessage(null), 5000);
+  }, []);
 
-  const checkAndHandleNewDay = async () => {
+  const copyAssignmentsToNewDay = useCallback(async (sourceAssignments: any[], targetDate: string) => {
+    try {
+      console.log(`Copying ${sourceAssignments.length} assignments to new day: ${targetDate}`);
+      
+      // Create copies of the source assignments for the target date
+      const assignmentsToCopy = sourceAssignments.map((assignment: any) => ({
+        assignment_date: targetDate,
+        vehicle_id: assignment.vehicle_id,
+        call_sign: assignment.call_sign,
+        vehicle_type: assignment.vehicle_type,
+        vehicle_make: assignment.vehicle_make,
+        vehicle_model: assignment.vehicle_model,
+        status: assignment.status,
+        readiness: assignment.readiness,
+        station_assignment: assignment.station_assignment,
+        crew_members: assignment.crew_members,
+        last_check_time: assignment.last_check_time,
+        is_workshop: assignment.is_workshop,
+        created_by: user?.id,
+        updated_by: user?.id
+      }));
+      
+      // Save the copied assignments to database
+      const { data: copyData, error: copyError } = await supabase
+        .from('03_ecc_02_duty_roster_01_station_assignments')
+        .upsert(assignmentsToCopy, { onConflict: 'assignment_date,vehicle_id' })
+        .select();
+      
+      if (copyError) {
+        console.error('Error copying assignments to new day:', copyError);
+        showMessage('error', `Failed to copy assignments to new day: ${copyError.message}`);
+        return null;
+      } else {
+        console.log(`Successfully copied ${assignmentsToCopy.length} assignments to new day: ${targetDate}`);
+        showMessage('success', `Automatically copied ${assignmentsToCopy.length} assignments to new day`);
+        return copyData;
+      }
+    } catch (error) {
+      console.error('Exception during assignment copying:', error);
+      showMessage('error', `Exception copying assignments: ${error.message}`);
+      return null;
+    }
+  }, [showMessage, user?.id]);
+
+  const checkAndHandleNewDay = useCallback(async () => {
     try {
       const today = new Date().toISOString().split('T')[0];
       
@@ -525,53 +556,9 @@ export const VehicleStationAssignment: React.FC = () => {
       console.error('Exception during new day check:', error);
       return false;
     }
-  };
+  }, [copyAssignmentsToNewDay]);
 
-  const copyAssignmentsToNewDay = async (sourceAssignments: any[], targetDate: string) => {
-    try {
-      console.log(`Copying ${sourceAssignments.length} assignments to new day: ${targetDate}`);
-      
-      // Create copies of the source assignments for the target date
-      const assignmentsToCopy = sourceAssignments.map((assignment: any) => ({
-        assignment_date: targetDate,
-        vehicle_id: assignment.vehicle_id,
-        call_sign: assignment.call_sign,
-        vehicle_type: assignment.vehicle_type,
-        vehicle_make: assignment.vehicle_make,
-        vehicle_model: assignment.vehicle_model,
-        status: assignment.status,
-        readiness: assignment.readiness,
-        station_assignment: assignment.station_assignment,
-        crew_members: assignment.crew_members,
-        last_check_time: assignment.last_check_time,
-        is_workshop: assignment.is_workshop,
-        created_by: user?.id,
-        updated_by: user?.id
-      }));
-      
-      // Save the copied assignments to database
-      const { data: copyData, error: copyError } = await supabase
-        .from('03_ecc_02_duty_roster_01_station_assignments')
-        .upsert(assignmentsToCopy, { onConflict: 'assignment_date,vehicle_id' })
-        .select();
-      
-      if (copyError) {
-        console.error('Error copying assignments to new day:', copyError);
-        showMessage('error', `Failed to copy assignments to new day: ${copyError.message}`);
-        return null;
-      } else {
-        console.log(`Successfully copied ${assignmentsToCopy.length} assignments to new day: ${targetDate}`);
-        showMessage('success', `Automatically copied ${assignmentsToCopy.length} assignments to new day`);
-        return copyData;
-      }
-    } catch (error) {
-      console.error('Exception during assignment copying:', error);
-      showMessage('error', `Exception copying assignments: ${error.message}`);
-      return null;
-    }
-  };
-
-  const loadLatestAssignments = async () => {
+  const loadLatestAssignments = useCallback(async () => {
     try {
       setLoading(true);
       
@@ -585,7 +572,7 @@ export const VehicleStationAssignment: React.FC = () => {
       if (vehiclesList.length === 0) { setAssignments([]); return; }
 
       const { data: { session } } = await supabase.auth.getSession();
-      const authToken = session?.access_token;
+      void (session?.access_token);
       
       // Try to find the most recent assignments by checking recent dates
       let targetDate = selectedDate || new Date().toISOString().split('T')[0];
@@ -631,7 +618,7 @@ export const VehicleStationAssignment: React.FC = () => {
             allFoundAssignments = allFoundAssignments.concat(assignmentsWithDate);
             console.log(`Found ${assignmentsData.length} assignments for date ${checkDate}`);
           }
-        } catch (error) {
+        } catch  {
           console.log(`No data for date ${checkDate}, continuing...`);
         }
       }
@@ -722,9 +709,21 @@ export const VehicleStationAssignment: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedDate, showMessage]);
 
-  const loadAssignments = async () => {
+  useEffect(() => {
+    // Check for new day and copy assignments if needed, then load latest data
+    const initializeWithNewDayCheck = async () => {
+      await checkAndHandleNewDay(); // Check if it's a new day and copy if needed
+      await loadLatestAssignments(); // Load the latest data (including any copied assignments)
+      await loadFireStations();
+      setHasUnsavedChanges(false);
+    };
+    
+    initializeWithNewDayCheck();
+  }, [checkAndHandleNewDay, loadLatestAssignments]);
+
+  const loadAssignments = useCallback(async () => {
     try {
       setLoading(true);
       
@@ -738,13 +737,13 @@ export const VehicleStationAssignment: React.FC = () => {
       if (vehiclesList.length === 0) { setAssignments([]); return; }
 
       const { data: { session } } = await supabase.auth.getSession();
-      const authToken = session?.access_token;
+      void (session?.access_token);
       
       // Try to find the most recent assignments by checking recent dates
       let targetDate = selectedDate;
       let latestAssignments: any[] = [];
       let foundLatestData = false;
-      let mostRecentUpdate: string = '';
+      
       let foundSelectedDateData = false;
       let allFoundAssignments: any[] = [];
       
@@ -869,14 +868,12 @@ export const VehicleStationAssignment: React.FC = () => {
                   // If copying failed, just use the most recent data without saving
                   targetDate = mostRecentDateStr;
                   foundLatestData = true;
-                  mostRecentUpdate = mostRecentDate;
                   console.log(`Copying failed, using most recent from: ${targetDate}`);
                 }
               } else {
                 // Not today or no data to copy, just use the most recent
                 targetDate = mostRecentDateStr;
                 foundLatestData = true;
-                mostRecentUpdate = mostRecentDate;
                 console.log(`No data for selected date, using most recent from: ${targetDate}`);
               }
             }
@@ -950,7 +947,12 @@ export const VehicleStationAssignment: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [copyAssignmentsToNewDay, selectedDate, showMessage]); // Load on initial mount only
+  
+  useEffect(() => {
+    // Reload when user manually changes date
+    loadAssignments();
+  }, [selectedDate, loadAssignments]);
 
   const loadFireStations = async () => {
     try {
@@ -971,11 +973,6 @@ export const VehicleStationAssignment: React.FC = () => {
       console.error('Error loading fire stations:', error);
       setFireStations([]);
     }
-  };
-
-  const showMessage = (type: 'success' | 'error' | 'info', text: string) => {
-    setMessage({ type, text });
-    setTimeout(() => setMessage(null), 5000);
   };
 
   const handleDateChange = (newDate: string) => {

@@ -179,7 +179,7 @@ export const IncidentMultiMediaFiles: React.FC = () => {
         if (error) throw error;
         const rows = Array.isArray(data) ? data : [];
         setMediaItems(rows.map(r => ({ ...r, pending: false })));
-      } catch (e: any) {
+      } catch  {
         setMediaItems([]);
       }
     })();
@@ -202,7 +202,7 @@ export const IncidentMultiMediaFiles: React.FC = () => {
       })
       .subscribe();
     return () => {
-      try { supabase.removeChannel(ch); } catch {}
+      try { supabase.removeChannel(ch); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     };
   }, [incidentNumber]);
   const onFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -295,7 +295,7 @@ export const IncidentMultiMediaFiles: React.FC = () => {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
   const deleteItem = async (item: any) => {
     const ok = window.confirm('Delete this file?');
@@ -341,7 +341,7 @@ export const IncidentMultiMediaFiles: React.FC = () => {
       if (error) throw error;
       const inserted = Array.isArray(data) ? data : [];
       setMediaItems(prev => {
-        const committedPaths = new Set(inserted.map(i => i.file_path));
+        void (new Set(inserted.map(i => i.file_path)));
         const notPending = prev.filter(m => !m.pending);
         const committed = inserted.map(i => ({ ...i, pending: false }));
         // Remove duplicates by file_path among notPending and committed
@@ -355,7 +355,7 @@ export const IncidentMultiMediaFiles: React.FC = () => {
       setError('');
       try {
         await recordIncidentAudit(incidentNumber, 'media_files_committed', 'incident-media-files', `Committed ${inserted.length} files`);
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     } catch (e: any) {
       setError(e?.message || 'Save failed');
     }

@@ -36,12 +36,7 @@ const Label = styled.label`
   margin-bottom: 5px;
   color: #444;
 `;
-const FormGroup = styled.div`
-  margin-bottom: 15px;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-`;
+
 const Select = styled.select`
   width: 100%;
   padding: 8px;
@@ -139,12 +134,12 @@ export const IncidentEquipmentUsed: React.FC = () => {
         setCostOfUse(p.costOfUse || '');
         if (Array.isArray(p.items)) setItems(p.items);
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, []);
   useEffect(() => {
     if (!incidentNumber) return;
     const snapshot = { equipmentUsed, equipmentOptions, vehiclesUsed, vehiclesOptions, quantity, timeUsed, perUnitRate, costOfUse, items };
-    try { localStorage.setItem(`vfh_equipment_used:${incidentNumber}`, JSON.stringify(snapshot)); } catch {}
+    try { localStorage.setItem(`vfh_equipment_used:${incidentNumber}`, JSON.stringify(snapshot)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, [incidentNumber, equipmentUsed, equipmentOptions, vehiclesUsed, vehiclesOptions, quantity, timeUsed, perUnitRate, costOfUse, items]);
   useEffect(() => {
     const q = parseFloat(quantity || '0') || 0;

@@ -325,7 +325,7 @@ interface DisciplinaryRecordFormData {
 }
 
 export const StaffDisciplinaryRecords: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
   const [formData, setFormData] = useState<DisciplinaryRecordFormData>({
     incident_date: '',
@@ -502,7 +502,7 @@ export const StaffDisciplinaryRecords: React.FC = () => {
         }
       };
 
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: requestData
       });
@@ -533,7 +533,7 @@ export const StaffDisciplinaryRecords: React.FC = () => {
     setSuccess('');
 
     try {
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: {
           action: 'delete',

@@ -227,7 +227,7 @@ export const IncidentWeatherInformation: React.FC = () => {
         if (data && data.length > 0) {
           setLastSavedAt(data[0].created_at);
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     })();
   }, [incidentNumber]);
 

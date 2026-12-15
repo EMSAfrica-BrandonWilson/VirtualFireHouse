@@ -181,21 +181,7 @@ const TabContent = styled.div<{ $active: boolean }>`
   border-radius: 0 8px 8px 8px;
 `;
 
-const TextArea = styled.textarea`
-  padding: 10px 12px;
-  border: 2px solid #e0e0e0;
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  min-height: 80px;
-  resize: vertical;
-  
-  &:focus {
-    outline: none;
-    border-color: #1177BB;
-    box-shadow: 0 0 0 3px rgba(17, 119, 187, 0.1);
-  }
-`;
+
 
 interface DropdownOption {
   id: number;
@@ -264,7 +250,7 @@ export const DropdownManagement: React.FC = () => {
         setSelectedConfigId(config.id);
       }
     }
-  }, [searchParams, configs.length]); // Only depend on searchParams and configs length
+  }, [searchParams, configs.length, configs]); // Only depend on searchParams and configs length
 
   const loadConfigs = async () => {
     setLoading(true);
@@ -317,7 +303,7 @@ export const DropdownManagement: React.FC = () => {
     setError('');
 
     try {
-      const { data, error } = await supabase.functions.invoke('dropdown-management', {
+      const { data: _data, error } = await supabase.functions.invoke('dropdown-management', {
         method: 'POST',
         body: {
           action: 'add_option',
@@ -352,7 +338,7 @@ export const DropdownManagement: React.FC = () => {
     setError('');
 
     try {
-      const { data, error } = await supabase.functions.invoke('dropdown-management', {
+      const { data: _data, error } = await supabase.functions.invoke('dropdown-management', {
         method: 'DELETE',
         body: {
           action: 'delete_option',
@@ -407,7 +393,7 @@ export const DropdownManagement: React.FC = () => {
     setError('');
 
     try {
-      const { data, error } = await supabase.functions.invoke('dropdown-management', {
+      const { data: _data, error } = await supabase.functions.invoke('dropdown-management', {
         method: 'PUT',
         body: {
           action: 'update_option',

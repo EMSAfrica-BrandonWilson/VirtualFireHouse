@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
@@ -262,43 +262,9 @@ const RefreshButton = styled.button`
   }
 `;
 
-const EditButton = styled.button`
-  background-color: #ffc107;
-  color: #212529;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-right: 5px;
-  
-  &:hover {
-    background-color: #e0a800;
-  }
-`;
 
-const DeleteButton = styled.button`
-  background-color: #dc3545;
-  color: white;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  
-  &:hover {
-    background-color: #c82333;
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
+
+
 
 const CancelButton = styled.button`
   background-color: #6c757d;
@@ -338,16 +304,7 @@ const SuccessMessage = styled.div`
   font-size: 14px;
 `;
 
-const DuplicateWarning = styled.div`
-  background-color: #fff3cd;
-  color: #856404;
-  padding: 8px 12px;
-  border-radius: 4px;
-  border: 1px solid #ffeaa7;
-  margin-top: 5px;
-  font-size: 12px;
-  font-weight: 500;
-`;
+
 
 const DuplicateModalOverlay = styled.div`
   position: fixed;
@@ -406,7 +363,7 @@ interface DepartmentFormData {
 export const RegisterDepartmentRestored: React.FC = () => {
   const [originalDeptName, setOriginalDeptName] = useState<string>('');
   const { updateHeader } = useHeader();
-  const navigate = useNavigate();
+  useNavigate();
   const [departmentTypes, setDepartmentTypes] = useState<string[]>([]);
   const [countries, setCountries] = useState<string[]>([]);
   const [operationalStatuses, setOperationalStatuses] = useState<string[]>([]);
@@ -447,9 +404,7 @@ export const RegisterDepartmentRestored: React.FC = () => {
   const [showOperationalStatusModal, setShowOperationalStatusModal] = useState(false);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
 
-  const handleManageDropdowns = () => {
-    navigate('/admin/register/department-dropdown-management');
-  };
+  
 
   // Modal handler functions
   const handleDepartmentTypesUpdate = () => {
@@ -473,7 +428,7 @@ export const RegisterDepartmentRestored: React.FC = () => {
         const mapped = (data || []).map((t: any) => t.type_name ?? t.dept_type ?? t.name ?? t.label).filter(Boolean);
         setDepartmentTypes(mapped.sort((a: string, b: string) => a.localeCompare(b)));
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
 
   const loadCountries = async () => {
@@ -485,7 +440,7 @@ export const RegisterDepartmentRestored: React.FC = () => {
         const mapped = (data || []).map((c: any) => c.country_name ?? c.name ?? c.label).filter(Boolean);
         setCountries(mapped.sort((a: string, b: string) => a.localeCompare(b)));
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
 
   const loadOperationalStatuses = async () => {
@@ -497,7 +452,7 @@ export const RegisterDepartmentRestored: React.FC = () => {
         const mapped = (data || []).map((s: any) => s.status_name ?? s.name ?? s.label).filter(Boolean);
         setOperationalStatuses(mapped.sort((a: string, b: string) => a.localeCompare(b)));
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
 
   useEffect(() => {
@@ -545,25 +500,13 @@ export const RegisterDepartmentRestored: React.FC = () => {
     }
   }, []);
 
-  // Real-time duplicate checking with debounce (trigger only on name changes)
-  useEffect(() => {
-    if (departmentData.deptName.trim().length > 2) {
-      const timer = setTimeout(() => {
-        checkDuplicateName(departmentData.deptName);
-      }, 500);
-      return () => clearTimeout(timer);
-    } else {
-      setDuplicateCheck('');
-    }
-  }, [departmentData.deptName]);
-
   // Defensive guard: if editing and name is unchanged, ensure duplicate state is cleared
   useEffect(() => {
     if (isEditing && originalDeptName && departmentData.deptName.trim() === originalDeptName.trim()) {
       setDuplicateCheck('');
       setFieldErrors(prev => ({ ...prev, deptName: false }));
     }
-  }, [isEditing, originalDeptName, departmentData.deptType, departmentData.deptCountry, departmentData.deptCity, departmentData.operationalStatus]);
+  }, [isEditing, originalDeptName, departmentData.deptType, departmentData.deptCountry, departmentData.deptCity, departmentData.operationalStatus, departmentData.deptName]);
 
   // Update header when meaningful form changes occur
   useEffect(() => {
@@ -586,7 +529,7 @@ export const RegisterDepartmentRestored: React.FC = () => {
     }
   }, [displayInHeader, departmentData.deptName, departmentData.deptType, departmentData.deptPicture, updateHeader]);
 
-  const checkDuplicateName = async (name: string) => {
+  const checkDuplicateName = useCallback(async (name: string) => {
     try {
       // During edit, if the name hasn't changed, skip duplicate check
       if (isEditing && originalDeptName && name.trim() === originalDeptName.trim()) {
@@ -612,7 +555,19 @@ export const RegisterDepartmentRestored: React.FC = () => {
     } catch (error) {
       console.error('Duplicate check failed:', error);
     }
-  };
+  }, [editingId, isEditing, originalDeptName]);
+
+  // Real-time duplicate checking with debounce (trigger only on name changes)
+  useEffect(() => {
+    if (departmentData.deptName.trim().length > 2) {
+      const timer = setTimeout(() => {
+        checkDuplicateName(departmentData.deptName);
+      }, 500);
+      return () => clearTimeout(timer);
+    } else {
+      setDuplicateCheck('');
+    }
+  }, [departmentData.deptName, checkDuplicateName]);
 
 
 
@@ -674,7 +629,7 @@ export const RegisterDepartmentRestored: React.FC = () => {
         setSuccess('Existing department loaded. You can edit and submit to update.');
         setIsFormActive(true);
       }
-    } catch (err) {
+    } catch  {
       setError('Failed to load existing department details.');
     } finally {
       setLoading(false);
@@ -713,15 +668,6 @@ export const RegisterDepartmentRestored: React.FC = () => {
     setSuccess('');
 
     try {
-      let pictureData = null;
-      let fileName = null;
-
-      // Handle file upload if a picture is selected
-      if (departmentData.deptPicture) {
-        pictureData = await fileToBase64(departmentData.deptPicture);
-        fileName = departmentData.deptPicture.name;
-      }
-
       // If this department is being set as default (displayInHeader),
       // we need to unset is_default for all other departments first
       if (displayInHeader) {
@@ -864,16 +810,6 @@ export const RegisterDepartmentRestored: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  // Helper function to convert file to base64
-  const fileToBase64 = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = error => reject(error);
-    });
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {

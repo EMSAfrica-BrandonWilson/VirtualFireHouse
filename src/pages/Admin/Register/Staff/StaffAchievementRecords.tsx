@@ -320,7 +320,7 @@ interface AchievementFormData {
 }
 
 export const StaffAchievementRecords: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
   const [formData, setFormData] = useState<AchievementFormData>({
     achievement_type: '',
@@ -491,7 +491,7 @@ export const StaffAchievementRecords: React.FC = () => {
         }
       };
 
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: requestData
       });
@@ -522,7 +522,7 @@ export const StaffAchievementRecords: React.FC = () => {
     setSuccess('');
 
     try {
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: {
           action: 'delete',

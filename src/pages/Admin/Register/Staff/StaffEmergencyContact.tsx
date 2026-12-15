@@ -303,7 +303,7 @@ interface EmergencyContactFormData {
 }
 
 export const StaffEmergencyContact: React.FC = () => {
-  const navigate = useNavigate();
+  useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
   const [formData, setFormData] = useState<EmergencyContactFormData>({
     contact_name: '',
@@ -474,7 +474,7 @@ export const StaffEmergencyContact: React.FC = () => {
         }
       };
 
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: requestData
       });
@@ -505,7 +505,7 @@ export const StaffEmergencyContact: React.FC = () => {
     setSuccess('');
 
     try {
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: {
           action: 'delete',

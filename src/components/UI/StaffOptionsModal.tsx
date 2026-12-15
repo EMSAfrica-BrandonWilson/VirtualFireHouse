@@ -1,15 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState , useCallback} from 'react';
 import styled from 'styled-components';
 import { supabase } from '../../lib/supabase';
 
-interface RankItem {
-  id: string;
-  name: string;
-  code?: string;
-  level?: number;
-  is_active?: boolean;
-  created_at?: string;
-}
+
 
 type DropdownType = 'positions' | 'ranks' | 'emergency_contact_relationships' | 'employment_status' | 'operational_shifts';
 
@@ -122,28 +115,11 @@ const SecondaryButton = styled.button`
   }
 `;
 
-const List = styled.ul`
-  list-style: none;
-  padding: 0;
-  margin: 0;
-`;
 
-const ListItem = styled.li`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid #eee;
-`;
 
-const StatusBadge = styled.span<{ $active?: boolean }>`
-  background-color: ${props => props.$active ? '#28a745' : '#dc3545'};
-  color: white;
-  padding: 4px 8px;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 600;
-`;
+
+
+
 
 const ErrorMessage = styled.div`
   background-color: #fee;
@@ -297,12 +273,7 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
   const [editingId, setEditingId] = useState<string | number | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string | number>>(new Set());
 
-  useEffect(() => {
-    if (!isOpen) return;
-    loadData();
-  }, [isOpen, type]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -355,7 +326,12 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
     } finally {
       setLoading(false);
     }
-  };
+  }, [type, setItems]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    loadData();
+  }, [isOpen, type, loadData]);
 
   const getSingularName = () => {
     switch (type) {

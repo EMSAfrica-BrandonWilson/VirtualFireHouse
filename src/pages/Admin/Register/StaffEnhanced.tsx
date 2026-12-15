@@ -6,8 +6,7 @@ import { StaffOptionsModal } from '../../../components/UI/StaffOptionsModal';
 import { 
   getCurrentLocalDate, 
   getStartOfDay, 
-  daysBetween, 
-  formatDateOnly 
+  daysBetween 
 } from '../../../lib/utils';
 
 const MainContent = styled.main`
@@ -92,13 +91,7 @@ const FormSection = styled.div`
   background-color: #fafafa;
 `;
 
-const StaffListSection = styled.div`
-  margin-top: 3rem;
-  padding: 20px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  background-color: #f9f9f9;
-`;
+
 
 const ThreeColumnRow = styled.div`
   display: grid;
@@ -281,27 +274,7 @@ const RefreshButton = styled.button`
   }
 `;
 
-const PrintButton = styled.button`
-  background-color: #FF9900;
-  color: white;
-  padding: 8px 16px;
-  border: none;
-  border-radius: 4px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-left: 10px;
-  
-  &:hover {
-    background-color: #E68A00;
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
+
 
 const ErrorMessage = styled.div`
   background-color: #fee;
@@ -323,27 +296,7 @@ const SuccessMessage = styled.div`
   font-size: 14px;
 `;
 
-const StaffTable = styled.table`
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 15px;
-  
-  th, td {
-    padding: 12px;
-    text-align: left;
-    border-bottom: 1px solid #ddd;
-  }
-  
-  th {
-    background-color: #1177BB;
-    color: white;
-    font-weight: 600;
-  }
-  
-  tr:hover {
-    background-color: #f5f5f5;
-  }
-`;
+
 
 const SubTitle = styled.h2`
   font-size: 1.5rem;
@@ -352,43 +305,9 @@ const SubTitle = styled.h2`
   margin-bottom: 15px;
 `;
 
-const EditButton = styled.button`
-  background-color: #ffc107;
-  color: #212529;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-right: 5px;
-  
-  &:hover {
-    background-color: #e0a800;
-  }
-`;
 
-const DeleteButton = styled.button`
-  background-color: #dc3545;
-  color: white;
-  padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  
-  &:hover {
-    background-color: #c82333;
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
+
+
 
 const CancelButton = styled.button`
   background-color: #6c757d;
@@ -442,27 +361,9 @@ const ExpiryStatusMessage = styled.div<{ $type: 'warning' | 'expired' | 'valid' 
   }};
 `;
 
-const TableCell = styled.td`
-  padding: 12px;
-  text-align: left;
-  border-bottom: 1px solid #ddd;
-  font-size: 14px;
-  vertical-align: top;
-`;
 
-const ExpiryTableCell = styled(TableCell)<{ $expiry?: 'warning' | 'expired' | 'valid' }>`
-  background-color: ${props => {
-    if (props.$expiry === 'expired') return '#ffebee';
-    if (props.$expiry === 'warning') return '#fff8e1';
-    return 'inherit';
-  }};
-  color: ${props => {
-    if (props.$expiry === 'expired') return '#d32f2f';
-    if (props.$expiry === 'warning') return '#f57c00';
-    return 'inherit';
-  }};
-  font-weight: ${props => (props.$expiry === 'expired' || props.$expiry === 'warning') ? '600' : 'normal'};
-`;
+
+
 
 interface StaffFormData {
   departmentId: string;
@@ -543,42 +444,7 @@ interface FireStation {
 
 
 
-interface StaffMember {
-  id: number;
-  department_id: number;
-  fire_station_id?: number;
-  staff_id: string;
-  first_name: string;
-  last_name: string;
-  id_number: string;
-  email: string;
-  phone_number: string;
-  address: string;
-  hire_date: string;
-  position_id?: number;
-  rank_id?: string;
-  employment_status: string;
-  operational_shift_id?: number;
-  certification_details: string;
-  certification_expiry: string;
-  training_records: string;
-  emergency_contact_name: string;
-  emergency_contact_phone: string;
-  emergency_contact_relationship_id?: number;
-  id_iqama_expiry_date?: string;
-  drivers_license_expiry_date?: string;
-  airside_id_expiry_date?: string;
-  airside_permit_expiry_date?: string;
-  staff_image_url: string | null;
-  created_at: string;
-  // Populated fields
-  department_name?: string;
-  position_name?: string;
-  rank_name?: string;
-  relationship_name?: string;
-  fire_station_name?: string;
-  operational_shift_name?: string;
-}
+
 
 interface DropdownOptions {
   positions: Position[];
@@ -615,14 +481,11 @@ const getExpiryStatus = (expiryDate: string | null | undefined): { status: 'warn
   }
 };
 
-const formatExpiryDate = (dateString: string | null | undefined): string => {
-  if (!dateString) return '-';
-  return formatDateOnly(dateString);
-};
+
 
 export const RegisterStaffEnhanced: React.FC = () => {
   console.log('RegisterStaffEnhanced component is being rendered!'); // Debug log
-  const navigate = useNavigate();
+  useNavigate();
   const location = useLocation();
   const [staffData, setStaffData] = useState<StaffFormData>({
     departmentId: '',
@@ -732,7 +595,7 @@ export const RegisterStaffEnhanced: React.FC = () => {
     } else {
       setFilteredFireStations([]);
     }
-  }, [staffData.departmentId]);
+  }, [staffData.departmentId, staffData.fireStationId]);
 
 
 

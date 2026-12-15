@@ -53,12 +53,7 @@ const Title = styled.h1`
   margin-bottom: 10px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+
 
 const Divider = styled.hr`
   width: 100%;
@@ -95,13 +90,7 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const ChartHeader = styled.h3`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin: 30px 0 20px 0;
-  text-align: center;
-`;
+
 
 const ChartImageContainer = styled.div`
   margin-top: 20px;

@@ -8,26 +8,7 @@ import { setupVFHStandardPDF } from '../../../utils/pdfReportHelper';
 import { getPDFLogo } from '../../../utils/companyLogo';
 
 // Helper function to convert image URL to base64
-const urlToBase64 = (url: string): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(img, 0, 0);
-        resolve(canvas.toDataURL('image/png'));
-      } else {
-        reject(new Error('Could not get canvas context'));
-      }
-    };
-    img.onerror = reject;
-    img.src = url;
-  });
-};
+
 
 // Removed local convertLogoToBase64 in favor of centralized getPDFLogo helper
 
@@ -1119,14 +1100,7 @@ export const RegisterStaff: React.FC = () => {
   };
 
   // Helper function to convert file to base64
-  const fileToBase64 = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = error => reject(error);
-    });
-  };
+  
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value, files } = e.target as HTMLInputElement;
@@ -1681,7 +1655,7 @@ export const RegisterStaff: React.FC = () => {
       const sheet = wb.Sheets[sheetName];
       const rows = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
       return rows as any[];
-    } catch (err) {
+    } catch  {
       setError('Failed to parse Excel file. Please install dependency xlsx or upload CSV.');
       return [];
     }

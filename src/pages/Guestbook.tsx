@@ -8,8 +8,8 @@ import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF } from '../utils/pdfReportHelper';
 import { PDF_REPORT_CONFIG } from '../utils/pdfReportConfig';
 
-// Define GuestbookEntry type
-interface GuestbookEntry {
+// Define the guestbook data type
+interface GuestbookRecord {
   id: string;
   name: string;
   email: string;
@@ -286,7 +286,7 @@ export const Guestbook: React.FC = () => {
     message: ''
   });
 
-  const [entries, setEntries] = useState<GuestbookEntry[]>([]);
+  const [entries, setEntries] = useState<GuestbookRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -454,7 +454,7 @@ export const Guestbook: React.FC = () => {
         ...pdfResult.tableConfig
       });
 
-      const filename = pdfResult.filename;
+      void (pdfResult.filename);
 
       // Generate PDF data URI and navigate to global viewer
       const pdfDataUri = doc.output('datauristring');

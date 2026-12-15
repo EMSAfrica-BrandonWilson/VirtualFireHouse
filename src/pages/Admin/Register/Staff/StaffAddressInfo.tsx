@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../../hooks/usePageImage';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
-import { Country, State, City, ICountry, IState, ICity } from 'country-state-city';
+import { Country, State, City, IState, ICity } from 'country-state-city';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -99,16 +99,7 @@ const FormContainer = styled.form`
   margin-top: 15px;
 `;
 
-const FieldRow = styled.div`
-  display: flex;
-  gap: 20px;
-  margin-bottom: 15px;
-  
-  @media (max-width: 768px) {
-    flex-direction: column;
-    gap: 15px;
-  }
-`;
+
 
 const FieldColumn = styled.div<{ $flex?: string }>`
   flex: ${props => props.$flex || '1'};
@@ -124,20 +115,7 @@ const Label = styled.label`
   margin-bottom: 5px;
 `;
 
-const Input = styled.input<{ $hasError?: boolean }>`
-  padding: 10px 12px;
-  border: 2px solid ${props => props.$hasError ? '#e74c3c' : '#e0e0e0'};
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  transition: border-color 0.3s ease;
-  
-  &:focus {
-    outline: none;
-    border-color: ${props => props.$hasError ? '#e74c3c' : '#1177BB'};
-    box-shadow: 0 0 0 3px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.1)' : 'rgba(17, 119, 187, 0.1)'};
-  }
-`;
+
 
 const Select = styled.select<{ $hasError?: boolean; disabled?: boolean }>`
   padding: 10px 12px;
@@ -256,12 +234,7 @@ const SuccessMessage = styled.div`
   font-size: 14px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+
 
 const FormHeading = styled.h2`
   font-size: 1.3rem;
@@ -272,14 +245,7 @@ const FormHeading = styled.h2`
   border-bottom: 2px solid #FF9900;
 `;
 
-const InfoBox = styled.div`
-  background-color: #e3f2fd;
-  border-left: 4px solid #1177BB;
-  padding: 12px;
-  margin-bottom: 20px;
-  border-radius: 4px;
-  font-size: 14px;
-`;
+
 
 const TwoColumnContainer = styled.div`
   display: grid;
@@ -380,21 +346,6 @@ export const StaffAddressInfo: React.FC = () => {
   const [permanentCities, setPermanentCities] = useState<ICity[]>([]);
   const [permanentSuburbs, setPermanentSuburbs] = useState<string[]>([]);
   const [permanentPostalCodes, setPermanentPostalCodes] = useState<string[]>([]);
-
-  useEffect(() => {
-    const storedStaffId = sessionStorage.getItem('current_staff_id');
-    const basicCompleted = sessionStorage.getItem('basic_info_completed') === 'true';
-    
-    setBasicInfoCompleted(basicCompleted);
-    
-    if (!storedStaffId) {
-      return;
-    }
-    
-    setStaffId(parseInt(storedStaffId));
-    loadStaffBasicInfo(parseInt(storedStaffId));
-    loadExistingData(parseInt(storedStaffId));
-  }, [navigate]);
   
   const loadStaffBasicInfo = async (staffId: number) => {
     try {
@@ -420,8 +371,49 @@ export const StaffAddressInfo: React.FC = () => {
       console.error('Error loading staff basic info:', error);
     }
   };
+  
+  // Handle country change and load states
+  const handleCountryChange = useCallback((countryCode: string, addressType: 'current' | 'permanent', preSelectedState?: string) => {
+    const states = State.getStatesOfCountry(countryCode).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    
+    if (addressType === 'current') {
+      setCurrentStates(states);
+      setCurrentCities([]);
+      setCurrentSuburbs([]);
+      setCurrentPostalCodes([]);
+      setFormData(prev => ({
+        ...prev,
+        currentCountry: countryCode,
+        currentState: preSelectedState || '',
+        currentCity: '',
+        currentSuburb: '',
+        currentPostalCode: ''
+      }));
+      
+      if (preSelectedState) {
+        handleStateChange(countryCode, preSelectedState, 'current');
+      }
+    } else {
+      setPermanentStates(states);
+      setPermanentCities([]);
+      setPermanentSuburbs([]);
+      setPermanentPostalCodes([]);
+      setFormData(prev => ({
+        ...prev,
+        permanentCountry: countryCode,
+        permanentState: preSelectedState || '',
+        permanentCity: '',
+        permanentSuburb: '',
+        permanentPostalCode: ''
+      }));
+      
+      if (preSelectedState) {
+        handleStateChange(countryCode, preSelectedState, 'permanent');
+      }
+    }
+  }, []);
 
-  const loadExistingData = async (staffId: number) => {
+  const loadExistingData = useCallback(async (staffId: number) => {
     setLoading(true);
     try {
       const { data, error } = await supabase
@@ -466,52 +458,26 @@ export const StaffAddressInfo: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [handleCountryChange]);
+
+  useEffect(() => {
+    const storedStaffId = sessionStorage.getItem('current_staff_id');
+    const basicCompleted = sessionStorage.getItem('basic_info_completed') === 'true';
+    
+    setBasicInfoCompleted(basicCompleted);
+    
+    if (!storedStaffId) {
+      return;
+    }
+    
+    setStaffId(parseInt(storedStaffId));
+    loadStaffBasicInfo(parseInt(storedStaffId));
+    loadExistingData(parseInt(storedStaffId));
+  }, [navigate, loadExistingData]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
-  };
-  
-  // Handle country change and load states
-  const handleCountryChange = (countryCode: string, addressType: 'current' | 'permanent', preSelectedState?: string) => {
-    const states = State.getStatesOfCountry(countryCode).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-    
-    if (addressType === 'current') {
-      setCurrentStates(states);
-      setCurrentCities([]);
-      setCurrentSuburbs([]);
-      setCurrentPostalCodes([]);
-      setFormData(prev => ({
-        ...prev,
-        currentCountry: countryCode,
-        currentState: preSelectedState || '',
-        currentCity: '',
-        currentSuburb: '',
-        currentPostalCode: ''
-      }));
-      
-      if (preSelectedState) {
-        handleStateChange(countryCode, preSelectedState, 'current');
-      }
-    } else {
-      setPermanentStates(states);
-      setPermanentCities([]);
-      setPermanentSuburbs([]);
-      setPermanentPostalCodes([]);
-      setFormData(prev => ({
-        ...prev,
-        permanentCountry: countryCode,
-        permanentState: preSelectedState || '',
-        permanentCity: '',
-        permanentSuburb: '',
-        permanentPostalCode: ''
-      }));
-      
-      if (preSelectedState) {
-        handleStateChange(countryCode, preSelectedState, 'permanent');
-      }
-    }
   };
   
   // Handle state change and load cities
@@ -744,7 +710,7 @@ export const StaffAddressInfo: React.FC = () => {
     setSuccess('');
     setIsEditing(false);
     setBasicInfoCompleted(false);
-    try { sessionStorage.setItem('basic_info_completed', 'false'); } catch {}
+    try { sessionStorage.setItem('basic_info_completed', 'false'); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     setFormData({
       currentCountry: '',
       currentState: '',

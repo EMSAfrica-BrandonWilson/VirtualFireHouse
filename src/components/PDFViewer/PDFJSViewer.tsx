@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import React, { useEffect, useRef, useState , useCallback} from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import styled from 'styled-components';
-import { supabase } from '../../lib/supabase';
+import '../../lib/supabase';
 import * as pdfjsLib from 'pdfjs-dist';
 
 // Set worker source
@@ -52,14 +52,7 @@ const PDFCanvas = styled.canvas`
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const LoadingMessage = styled.div`
-  color: #333;
-  font-size: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-`;
+
 
 const ErrorMessage = styled.div`
   color: #ff4444;
@@ -151,7 +144,7 @@ interface PDFJSViewerProps {
   title?: string;
 }
 
-export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob, title: propTitle }: PDFJSViewerProps) => {
+export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, title: _propTitle }: PDFJSViewerProps) => {
   const navigate = useNavigate();
   const location = useLocation();
   // Extract filename from the path - everything after /pdf-viewer/
@@ -172,7 +165,7 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob, title: propTi
 
   useEffect(() => {
     return () => {
-      try { renderTaskRef.current?.cancel?.(); } catch {}
+      try { renderTaskRef.current?.cancel?.(); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       renderTaskRef.current = null;
     };
   }, []);
@@ -208,6 +201,145 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob, title: propTi
       return 1.0;
     }
   };
+
+  // Render page function
+  const renderPage = useCallback(async (pageNumber: number, pdf?: any) => {
+    const pdfDocument = pdf || pdfDoc;
+    if (!pdfDocument || !canvasRef.current) return;
+
+    setIsRendering(true);
+
+    try {
+      // Get page
+      const page = await pdfDocument.getPage(pageNumber);
+      
+      // Set viewport scale and handle page-level rotation metadata
+      const pageRotation = (page as any).rotate || 0;
+      const normalizedRotation = ((pageRotation % 360) + 360) % 360;
+      const viewport = page.getViewport({ scale: zoom, rotation: normalizedRotation });
+      
+      const canvas = canvasRef.current;
+      const context = canvas.getContext('2d');
+      if (!context) {
+        throw new Error('Cannot get canvas context');
+      }
+
+      // Set canvas dimensions with device pixel ratio for crisp rendering
+      const pixelRatio = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(viewport.width * pixelRatio);
+      canvas.height = Math.floor(viewport.height * pixelRatio);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+      // Render PDF page into canvas
+      const renderContext = {
+        canvasContext: context,
+        viewport: viewport,
+        // Scale drawing operations to match pixel ratio
+      };
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+      if ((renderTaskRef as any)?.current) {
+        try { (renderTaskRef as any).current.cancel(); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+        (renderTaskRef as any).current = null;
+      }
+      const task = page.render(renderContext);
+      (renderTaskRef as any).current = task;
+      try {
+        await task.promise;
+      } catch  {
+        (renderTaskRef as any).current = null;
+        setIsRendering(false);
+        return;
+      }
+      (renderTaskRef as any).current = null;
+      // Neutralize any global CSS rotation with highest priority
+      try {
+        canvas.style.setProperty('transform', 'none', 'important');
+        canvas.style.setProperty('transform-origin', 'center center', 'important');
+        if (contentRef.current) {
+          contentRef.current.style.setProperty('transform', 'none', 'important');
+          contentRef.current.style.setProperty('transform-origin', 'center center', 'important');
+        }
+        document.body.classList.remove('pdf-landscape');
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+
+      setIsRendering(false);
+    } catch (error) {
+      console.error('Error rendering page:', error);
+      setIsRendering(false);
+    }
+  }, [pdfDoc, zoom]);
+
+  // Render page with specific zoom level
+  const renderPageWithZoom = useCallback(async (pageNumber: number, pdf?: any, zoomLevel?: number) => {
+    const pdfDocument = pdf || pdfDoc;
+    const currentZoom = zoomLevel !== undefined ? zoomLevel : zoom;
+    if (!pdfDocument || !canvasRef.current) return;
+
+    setIsRendering(true);
+
+    try {
+      // Get page
+      const page = await pdfDocument.getPage(pageNumber);
+      
+      // Set viewport scale with specific zoom and handle page-level rotation metadata
+      const pageRotation = (page as any).rotate || 0;
+      const normalizedRotation = ((pageRotation % 360) + 360) % 360;
+      const viewport = page.getViewport({ scale: currentZoom, rotation: normalizedRotation });
+      
+      const canvas = canvasRef.current;
+      const context = canvas.getContext('2d');
+      if (!context) {
+        throw new Error('Cannot get canvas context');
+      }
+
+      // Set canvas dimensions with device pixel ratio for crisp rendering
+      const pixelRatio = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(viewport.width * pixelRatio);
+      canvas.height = Math.floor(viewport.height * pixelRatio);
+      canvas.style.width = `${Math.floor(viewport.width)}px`;
+      canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+      // Render PDF page into canvas
+      const renderContext = {
+        canvasContext: context,
+        viewport: viewport,
+        // Scale drawing operations to match pixel ratio
+      };
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      
+      if ((renderTaskRef as any)?.current) {
+        try { (renderTaskRef as any).current.cancel(); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+        (renderTaskRef as any).current = null;
+      }
+      const task = page.render(renderContext);
+      (renderTaskRef as any).current = task;
+      try {
+        await task.promise;
+      } catch  {
+        (renderTaskRef as any).current = null;
+        setIsRendering(false);
+        return;
+      }
+      (renderTaskRef as any).current = null;
+      // Neutralize any global CSS rotation with highest priority
+      try {
+        canvas.style.setProperty('transform', 'none', 'important');
+        canvas.style.setProperty('transform-origin', 'center center', 'important');
+        if (contentRef.current) {
+          contentRef.current.style.setProperty('transform', 'none', 'important');
+          contentRef.current.style.setProperty('transform-origin', 'center center', 'important');
+        }
+        document.body.classList.remove('pdf-landscape');
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+
+      setIsRendering(false);
+    } catch (error) {
+      console.error('Error rendering page:', error);
+      setIsRendering(false);
+    }
+  }, [pdfDoc, zoom]);
 
 
   // Load PDF document
@@ -352,180 +484,36 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob, title: propTi
     }
 
     loadPDF();
-  }, [fileName]);
-
-  // Render page function
-  const renderPage = async (pageNumber: number, pdf?: any) => {
-    const pdfDocument = pdf || pdfDoc;
-    if (!pdfDocument || !canvasRef.current) return;
-
-    setIsRendering(true);
-
-    try {
-      // Get page
-      const page = await pdfDocument.getPage(pageNumber);
-      
-      // Set viewport scale and handle page-level rotation metadata
-      const pageRotation = (page as any).rotate || 0;
-      const normalizedRotation = ((pageRotation % 360) + 360) % 360;
-      const viewport = page.getViewport({ scale: zoom, rotation: normalizedRotation });
-      
-      const canvas = canvasRef.current;
-      const context = canvas.getContext('2d');
-      if (!context) {
-        throw new Error('Cannot get canvas context');
-      }
-
-      // Set canvas dimensions with device pixel ratio for crisp rendering
-      const pixelRatio = window.devicePixelRatio || 1;
-      canvas.width = Math.floor(viewport.width * pixelRatio);
-      canvas.height = Math.floor(viewport.height * pixelRatio);
-      canvas.style.width = `${Math.floor(viewport.width)}px`;
-      canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-      // Render PDF page into canvas
-      const renderContext = {
-        canvasContext: context,
-        viewport: viewport,
-        // Scale drawing operations to match pixel ratio
-      };
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-
-      if ((renderTaskRef as any)?.current) {
-        try { (renderTaskRef as any).current.cancel(); } catch {}
-        (renderTaskRef as any).current = null;
-      }
-      const task = page.render(renderContext);
-      (renderTaskRef as any).current = task;
-      try {
-        await task.promise;
-      } catch (e) {
-        (renderTaskRef as any).current = null;
-        setIsRendering(false);
-        return;
-      }
-      (renderTaskRef as any).current = null;
-      // Neutralize any global CSS rotation with highest priority
-      try {
-        canvas.style.setProperty('transform', 'none', 'important');
-        canvas.style.setProperty('transform-origin', 'center center', 'important');
-        if (contentRef.current) {
-          contentRef.current.style.setProperty('transform', 'none', 'important');
-          contentRef.current.style.setProperty('transform-origin', 'center center', 'important');
-        }
-        document.body.classList.remove('pdf-landscape');
-      } catch {}
-
-      setIsRendering(false);
-    } catch (error) {
-      console.error('Error rendering page:', error);
-      setIsRendering(false);
-    }
-  };
-
-  // Render page with specific zoom level
-  const renderPageWithZoom = async (pageNumber: number, pdf?: any, zoomLevel?: number) => {
-    const pdfDocument = pdf || pdfDoc;
-    const currentZoom = zoomLevel !== undefined ? zoomLevel : zoom;
-    if (!pdfDocument || !canvasRef.current) return;
-
-    setIsRendering(true);
-
-    try {
-      // Get page
-      const page = await pdfDocument.getPage(pageNumber);
-      
-      // Set viewport scale with specific zoom and handle page-level rotation metadata
-      const pageRotation = (page as any).rotate || 0;
-      const normalizedRotation = ((pageRotation % 360) + 360) % 360;
-      const viewport = page.getViewport({ scale: currentZoom, rotation: normalizedRotation });
-      
-      const canvas = canvasRef.current;
-      const context = canvas.getContext('2d');
-      if (!context) {
-        throw new Error('Cannot get canvas context');
-      }
-
-      // Set canvas dimensions with device pixel ratio for crisp rendering
-      const pixelRatio = window.devicePixelRatio || 1;
-      canvas.width = Math.floor(viewport.width * pixelRatio);
-      canvas.height = Math.floor(viewport.height * pixelRatio);
-      canvas.style.width = `${Math.floor(viewport.width)}px`;
-      canvas.style.height = `${Math.floor(viewport.height)}px`;
-
-      // Render PDF page into canvas
-      const renderContext = {
-        canvasContext: context,
-        viewport: viewport,
-        // Scale drawing operations to match pixel ratio
-      };
-      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      
-      if ((renderTaskRef as any)?.current) {
-        try { (renderTaskRef as any).current.cancel(); } catch {}
-        (renderTaskRef as any).current = null;
-      }
-      const task = page.render(renderContext);
-      (renderTaskRef as any).current = task;
-      try {
-        await task.promise;
-      } catch (e) {
-        (renderTaskRef as any).current = null;
-        setIsRendering(false);
-        return;
-      }
-      (renderTaskRef as any).current = null;
-      // Neutralize any global CSS rotation with highest priority
-      try {
-        canvas.style.setProperty('transform', 'none', 'important');
-        canvas.style.setProperty('transform-origin', 'center center', 'important');
-        if (contentRef.current) {
-          contentRef.current.style.setProperty('transform', 'none', 'important');
-          contentRef.current.style.setProperty('transform-origin', 'center center', 'important');
-        }
-        document.body.classList.remove('pdf-landscape');
-      } catch {}
-
-      setIsRendering(false);
-    } catch (error) {
-      console.error('Error rendering page:', error);
-      setIsRendering(false);
-    }
-  };
+  }, [fileName, navigate, renderPageWithZoom]);
 
   // Navigation functions
-  const goToPreviousPage = () => {
+  const goToPreviousPage = useCallback(() => {
     if (currentPage > 1) {
       setCurrentPage(currentPage - 1);
       renderPage(currentPage - 1);
     }
-  };
+  }, [currentPage, renderPage, setCurrentPage]);
 
-  const goToNextPage = () => {
+  const goToNextPage = useCallback(() => {
     if (currentPage < totalPages) {
       setCurrentPage(currentPage + 1);
       renderPage(currentPage + 1);
     }
-  };
+  }, [currentPage, renderPage, totalPages, setCurrentPage]);
 
-  const zoomIn = () => {
+  const zoomIn = useCallback(() => {
     const newZoom = Math.min(zoom + 0.2, 3.0);
     setZoom(newZoom);
     renderPage(currentPage);
-  };
+  }, [currentPage, renderPage, zoom]);
 
-  const zoomOut = () => {
+  const zoomOut = useCallback(() => {
     const newZoom = Math.max(zoom - 0.2, 0.5);
     setZoom(newZoom);
     renderPage(currentPage);
-  };
+  }, [currentPage, renderPage, zoom]);
 
-  const goToPage = (pageNumber: number) => {
-    if (pageNumber >= 1 && pageNumber <= totalPages) {
-      setCurrentPage(pageNumber);
-      renderPage(pageNumber);
-    }
-  };
+  
 
   const openEmailModal = () => {
     setShowEmailModal(true);
@@ -535,7 +523,7 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob, title: propTi
     setShowEmailModal(false);
   };
 
-  const sendEmail = async (recipientEmail: string, message?: string) => {
+  const sendEmail = async (recipientEmail: string, _message?: string) => {
     const decodedFileName = decodeURIComponent(fileName);
     if (!pdfDoc || !decodedFileName) return;
 
@@ -559,14 +547,10 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob, title: propTi
       const cleanFileName = fileName.replace(/^pdf_/, '').replace(/\.pdf$/, '');
       const parts = cleanFileName.split('_');
       
-      let departmentName = 'Emergency Services';
       let reportTitle = getDisplayTitle(fileName).replace(/\.pdf$/i, '');
       let reportDate = new Date().toLocaleDateString();
       
       if (parts.length >= 3) {
-        // Reconstruct department name (may have been sanitized)
-        departmentName = parts.slice(0, -2).join(' ').replace(/[^a-zA-Z\s]/g, ' ').trim();
-        
         // Get the actual report title from the display title, removing department and date
         const displayTitle = getDisplayTitle(fileName);
         const titleParts = displayTitle.split(' ');
@@ -748,7 +732,7 @@ The VirtualFireHouse Team`;
 
     window.addEventListener('keydown', handleKeyPress);
     return () => window.removeEventListener('keydown', handleKeyPress);
-  }, [currentPage, zoom, totalPages, pdfDoc]);
+  }, [currentPage, zoom, totalPages, pdfDoc, goToNextPage, goToPreviousPage, zoomIn, zoomOut]);
 
   // Window resize listener to recalculate optimal zoom
   useEffect(() => {
@@ -761,7 +745,7 @@ The VirtualFireHouse Team`;
     };
 
     // Debounce resize events
-    let resizeTimeout: NodeJS.Timeout;
+    let resizeTimeout: ReturnType<typeof setTimeout>;
     const debouncedResize = () => {
       clearTimeout(resizeTimeout);
       resizeTimeout = setTimeout(handleResize, 300);
@@ -772,7 +756,7 @@ The VirtualFireHouse Team`;
       window.removeEventListener('resize', debouncedResize);
       clearTimeout(resizeTimeout);
     };
-  }, [pdfDoc, currentPage]);
+  }, [pdfDoc, currentPage, renderPageWithZoom]);
 
   if (!fileName) {
     return (

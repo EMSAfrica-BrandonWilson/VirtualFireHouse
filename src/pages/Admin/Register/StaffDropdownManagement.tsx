@@ -197,21 +197,7 @@ const TextArea = styled.textarea<{ $hasError?: boolean }>`
   }
 `;
 
-const Select = styled.select<{ $hasError?: boolean }>`
-  padding: 10px 12px;
-  border: 2px solid ${props => props.$hasError ? '#e74c3c' : '#e0e0e0'};
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  background-color: white;
-  transition: border-color 0.3s ease;
-  
-  &:focus {
-    outline: none;
-    border-color: ${props => props.$hasError ? '#e74c3c' : '#1177BB'};
-    box-shadow: 0 0 0 3px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.1)' : 'rgba(17, 119, 187, 0.1)'};
-  }
-`;
+
 
 const SubmitButton = styled.button`
   background-color: #1177BB;

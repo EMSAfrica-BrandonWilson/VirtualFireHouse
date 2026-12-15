@@ -183,7 +183,7 @@ export const IncidentRecordLockStatus: React.FC = () => {
       adminBy,
       adminAt
     };
-    try { localStorage.setItem(storageKey, JSON.stringify(snapshot)); } catch {}
+    try { localStorage.setItem(storageKey, JSON.stringify(snapshot)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
   const loadPageState = () => {
     if (!storageKey) return;
@@ -209,7 +209,7 @@ export const IncidentRecordLockStatus: React.FC = () => {
         setAdminBy(s.adminBy ?? '');
         setAdminAt(s.adminAt ?? '');
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
   useEffect(() => {
     if (!incidentNumber) return;
@@ -246,7 +246,7 @@ export const IncidentRecordLockStatus: React.FC = () => {
           setAdminAt(data.admin_confirmed_at || '');
           savePageState();
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incidentNumber]);

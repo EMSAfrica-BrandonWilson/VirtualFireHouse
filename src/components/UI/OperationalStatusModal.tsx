@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import styled from 'styled-components';
 import { supabase } from '../../lib/supabase';
 
@@ -349,18 +349,12 @@ export const OperationalStatusModal: React.FC<OperationalStatusModalProps> = ({
   });
 
   useEffect(() => {
-    if (isOpen) {
-      loadOperationalStatuses();
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
     if (!isOpen) {
       setSelectedIds([]);
     }
   }, [isOpen]);
 
-  const loadOperationalStatuses = async () => {
+  const loadOperationalStatuses = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -377,7 +371,13 @@ export const OperationalStatusModal: React.FC<OperationalStatusModalProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadOperationalStatuses();
+    }
+  }, [isOpen, loadOperationalStatuses]);
 
   const toggleSelect = (id: number) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
@@ -442,33 +442,7 @@ export const OperationalStatusModal: React.FC<OperationalStatusModalProps> = ({
     setSuccess(null);
   };
 
-  const handleDelete = async (status: OperationalStatus) => {
-    if (!confirm(`Are you sure you want to delete "${status.display_name}"? This action cannot be undone.`)) {
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-
-      const { error } = await supabase
-        .from('02_admin_register_fd2_operational_status')
-        .delete()
-        .eq('id', status.id);
-      if (error) throw new Error(error.message || 'Failed to delete operational status');
-
-      setSuccess('Operational status deleted successfully!');
-      await loadOperationalStatuses();
-      onOperationalStatusesUpdate();
-      
-      setTimeout(() => setSuccess(null), 3000);
-    } catch (err) {
-      console.error('Failed to delete operational status:', err);
-      setError(err instanceof Error ? err.message : 'Failed to delete operational status');
-    } finally {
-      setLoading(false);
-    }
-  };
+  
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

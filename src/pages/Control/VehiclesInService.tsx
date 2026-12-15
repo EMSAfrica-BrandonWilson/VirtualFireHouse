@@ -48,12 +48,7 @@ const Title = styled.h1`
   margin-bottom: 10px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+
 
 const Divider = styled.hr`
   width: 100%;
@@ -62,11 +57,7 @@ const Divider = styled.hr`
   margin: 15px 0;
 `;
 
-const Paragraph = styled.p`
-  margin-bottom: 8px;
-  line-height: 1.6;
-  color: #333;
-`;
+
 
 const SummaryCard = styled.div`
   background: white;
@@ -159,10 +150,7 @@ const StyledTable = styled.table`
   font-size: 14px;
 `;
 
-const TableHeader = styled.thead`
-  background-color: #1177BB;
-  color: white;
-`;
+
 
 const TableRow = styled.tr`
   border-bottom: 1px solid #e0e0e0;
@@ -182,13 +170,7 @@ const TableCell = styled.td`
   }
 `;
 
-const LoadingContainer = styled.div`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 200px;
-  font-size: 1.1rem;
-`;
+
 
 const ErrorAlert = styled.div`
   background-color: #ffebee;
@@ -199,13 +181,7 @@ const ErrorAlert = styled.div`
   margin: 15px 0;
 `;
 
-const FooterSection = styled.div`
-  background-color: #f9f9f9;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  padding: 15px;
-  margin-top: 20px;
-`;
+
 
 interface Vehicle {
   id: string;

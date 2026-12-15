@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -104,21 +104,7 @@ const Input = styled.input<{ $hasError?: boolean }>`
   }
 `;
 
-const TextArea = styled.textarea`
-  padding: 10px 12px;
-  border: 2px solid #e0e0e0;
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  min-height: 80px;
-  resize: vertical;
-  
-  &:focus {
-    outline: none;
-    border-color: #1177BB;
-    box-shadow: 0 0 0 3px rgba(17, 119, 187, 0.1);
-  }
-`;
+
 
 const Button = styled.button`
   padding: 12px 20px;
@@ -273,24 +259,6 @@ const StationRoomEquipment: React.FC = () => {
     loadEquipmentTypes();
   }, [user, navigate]);
 
-  useEffect(() => {
-    if (selectedStationId) {
-      loadRooms();
-    } else {
-      setRooms([]);
-      setSelectedRoomId(null);
-      setSelectedRoom(null);
-    }
-  }, [selectedStationId]);
-
-  useEffect(() => {
-    if (selectedRoomId) {
-      loadRoomWithEquipment();
-    } else {
-      setSelectedRoom(null);
-    }
-  }, [selectedRoomId]);
-
   const loadFireStations = async () => {
     try {
       const { data, error } = await supabase
@@ -306,7 +274,7 @@ const StationRoomEquipment: React.FC = () => {
     }
   };
 
-  const loadRooms = async () => {
+  const loadRooms = useCallback(async () => {
     if (!selectedStationId) return;
 
     try {
@@ -332,9 +300,19 @@ const StationRoomEquipment: React.FC = () => {
       console.error('Error details:', error.details);
       setError(`Failed to load rooms: ${error.message || 'Unknown error'}`);
     }
-  };
+  }, [selectedStationId]);
 
-  const loadRoomWithEquipment = async () => {
+  useEffect(() => {
+    if (selectedStationId) {
+      loadRooms();
+    } else {
+      setRooms([]);
+      setSelectedRoomId(null);
+      setSelectedRoom(null);
+    }
+  }, [selectedStationId, loadRooms]);
+
+  const loadRoomWithEquipment = useCallback(async () => {
     if (!selectedRoomId) return;
 
     try {
@@ -393,7 +371,15 @@ const StationRoomEquipment: React.FC = () => {
       console.error('Error details:', error.details);
       setError(`Failed to load room equipment: ${error.message || 'Unknown error'}`);
     }
-  };
+  }, [selectedRoomId]);
+
+  useEffect(() => {
+    if (selectedRoomId) {
+      loadRoomWithEquipment();
+    } else {
+      setSelectedRoom(null);
+    }
+  }, [selectedRoomId, loadRoomWithEquipment]);
 
   const loadEquipmentTypes = async () => {
     try {

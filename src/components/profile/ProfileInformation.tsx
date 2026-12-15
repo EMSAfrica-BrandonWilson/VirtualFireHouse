@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import { User } from '@supabase/supabase-js';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
@@ -58,36 +58,7 @@ const ProfileInformation: React.FC<ProfileInformationProps> = ({ user }) => {
     bio: ''
   });
 
-  useEffect(() => {
-    if (userProfile) {
-      const p = {
-        id: (userProfile as any).id || '',
-        user_id: user.id,
-        email: user.email || '',
-        full_name: (userProfile as any).full_name || '',
-        first_name: (userProfile as any).first_name || '',
-        last_name: (userProfile as any).last_name || '',
-        display_name: (userProfile as any).display_name || '',
-        phone: (userProfile as any).phone || '',
-        bio: (userProfile as any).bio || '',
-        created_at: (userProfile as any).created_at || formatDateTimeReadable(new Date())
-      } as ProfileData;
-      setProfileData(p);
-      setFormData({
-        full_name: p.full_name || '',
-        first_name: p.first_name || '',
-        last_name: p.last_name || '',
-        display_name: p.display_name || '',
-        phone: p.phone || '',
-        bio: p.bio || ''
-      });
-      setLoading(false);
-    } else {
-      fetchProfileData();
-    }
-  }, [user.id, userProfile]);
-
-  const fetchProfileData = async () => {
+  const fetchProfileData = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -127,7 +98,36 @@ const ProfileInformation: React.FC<ProfileInformationProps> = ({ user }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user.email, user.id]);
+
+  useEffect(() => {
+    if (userProfile) {
+      const p = {
+        id: (userProfile as any).id || '',
+        user_id: user.id,
+        email: user.email || '',
+        full_name: (userProfile as any).full_name || '',
+        first_name: (userProfile as any).first_name || '',
+        last_name: (userProfile as any).last_name || '',
+        display_name: (userProfile as any).display_name || '',
+        phone: (userProfile as any).phone || '',
+        bio: (userProfile as any).bio || '',
+        created_at: (userProfile as any).created_at || formatDateTimeReadable(new Date())
+      } as ProfileData;
+      setProfileData(p);
+      setFormData({
+        full_name: p.full_name || '',
+        first_name: p.first_name || '',
+        last_name: p.last_name || '',
+        display_name: p.display_name || '',
+        phone: p.phone || '',
+        bio: p.bio || ''
+      });
+      setLoading(false);
+    } else {
+      fetchProfileData();
+    }
+  }, [user.id, userProfile, fetchProfileData, user.email]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;

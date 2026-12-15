@@ -176,7 +176,7 @@ export const StaffLanding: React.FC = () => {
           try {
             const parsed = JSON.parse(body);
             if (parsed?.error?.message) return String(parsed.error.message);
-          } catch {}
+          } catch { /* Best-effort operation; errors are intentionally ignored. */ }
           return body;
         }
         if (body?.error?.message) return String(body.error.message);
@@ -257,7 +257,7 @@ export const StaffLanding: React.FC = () => {
       // Operational shifts
       const { data: shifts } = await supabase.from('02_admin_register_fd2_operational_shifts').select('id, shift_name');
       (shifts || []).forEach((sh: any) => { lookups.shiftByName[(sh.shift_name || '').toLowerCase().trim()] = sh.id; });
-    } catch (e) {
+    } catch  {
       // proceed with what we have
     }
     return lookups;
@@ -401,13 +401,13 @@ export const StaffLanding: React.FC = () => {
       } else {
         // Fallback: do client-side discovery and delete via staff-multi-form-crud
         const { data: rows, error: listErr } = await supabase
-          .from('staff_basic_info')
+          .from('02_admin_staff_1_registration')
           .select('staff_id, employee_number, created_at')
           .order('employee_number', { ascending: true })
           .order('created_at', { ascending: true });
 
         if (listErr) {
-          const msg = getEdgeErrorMessage(listErr, null) || 'Failed to list staff_basic_info for fallback dedupe';
+          const msg = getEdgeErrorMessage(listErr, null) || 'Failed to list staff records for fallback dedupe';
           throw new Error(msg);
         }
 
@@ -422,16 +422,15 @@ export const StaffLanding: React.FC = () => {
 
         let deletedCount = 0;
         let groupCount = 0;
-        for (const [_, arr] of groupsMap.entries()) {
+        for (const arr of groupsMap.values()) {
           if (arr.length <= 1) continue;
           groupCount++;
           const sorted = arr.slice().sort((a, b) => (new Date(a.created_at || 0).getTime()) - (new Date(b.created_at || 0).getTime()));
-          const keep = sorted[0];
           const toDelete = sorted.slice(1);
           for (const del of toDelete) {
             const { error: delErr } = await supabase.functions.invoke('staff-multi-form-crud', {
               method: 'DELETE',
-              body: { table: 'staff_basic_info', id: del.staff_id, idColumn: 'staff_id' }
+              body: { table: '02_admin_staff_1_registration', id: del.staff_id, idColumn: 'staff_id' }
             });
             if (delErr) {
               const msg = getEdgeErrorMessage(delErr, null) || `Failed to delete staff_id=${del.staff_id}`;

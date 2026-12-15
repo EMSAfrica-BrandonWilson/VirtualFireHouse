@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import { User } from '@supabase/supabase-js';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
@@ -153,11 +153,7 @@ const Preferences: React.FC<PreferencesProps> = ({ user }) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  useEffect(() => {
-    fetchPreferences();
-  }, [user.id]);
-
-  const fetchPreferences = async () => {
+  const fetchPreferences = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -184,7 +180,11 @@ const Preferences: React.FC<PreferencesProps> = ({ user }) => {
       console.error('Error fetching preferences:', error);
       setMessage({ type: 'error', text: 'Failed to load preferences' });
     }
-  };
+  }, [user.id]);
+
+  useEffect(() => {
+    fetchPreferences();
+  }, [user.id, fetchPreferences]);
 
   const handleSelectChange = (field: keyof UserPreferences, value: string) => {
     setPreferences(prev => ({ ...prev, [field]: value }));

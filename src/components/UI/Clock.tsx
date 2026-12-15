@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ClockDisplay } from '../DevExpressStyles';
-import { formatDateTimeReadable } from '../../lib/utils';
+import '../../lib/utils';
 
 export const Clock: React.FC = () => {
   const [currentTime, setCurrentTime] = useState(new Date());

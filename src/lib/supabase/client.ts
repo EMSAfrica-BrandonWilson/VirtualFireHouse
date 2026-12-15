@@ -73,7 +73,7 @@ export function getSupabaseClient(): SupabaseClient {
     const hasUrl = !!url;
     const hasKey = !!key;
     console.info('[VFHouse] Supabase env detection', { hasUrl, hasKey, urlPreview: url?.slice(0, 30), urlLen: url?.length, keyLen: key?.length });
-  } catch (e) {
+  } catch  {
     // no-op
   }
 
@@ -86,7 +86,7 @@ export function getSupabaseClient(): SupabaseClient {
   // Log when a real Supabase client is configured (dev only)
   try {
     console.info('[VFHouse] Supabase configured. Using real client', { urlPreview: url.slice(0, 30) });
-  } catch {}
+  } catch { /* Best-effort operation; errors are intentionally ignored. */ }
 
   supabaseClient = createClient(url, key, {
     auth: {

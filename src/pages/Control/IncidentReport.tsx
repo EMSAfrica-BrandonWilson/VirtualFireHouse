@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
-import jsPDF from 'jspdf';
+import 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { setupVFH_A4_P, cleanupTrailingBlankPages, applyFinalPageNumbers, createStandardizedFooter, addStandardizedHeader, addStandardizedLogo } from '../../utils/pdfReportHelper';
+import { setupVFH_A4_P, applyFinalPageNumbers, createStandardizedFooter, addStandardizedHeader, addStandardizedLogo } from '../../utils/pdfReportHelper';
 import { getCompanyLogo } from '../../utils/companyLogo';
 import { formatDateTime } from '../../lib/utils';
 
@@ -87,7 +87,7 @@ export const IncidentReport: React.FC = () => {
             currentUser.profile = { ...currentUser.profile, ...profileData };
           }
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       const logoBase64 = await getCompanyLogo();
       const summaryText = `Incident #: ${inc}`;
       const { doc, tableStartY, tableConfig } = setupVFH_A4_P({
@@ -188,7 +188,7 @@ export const IncidentReport: React.FC = () => {
               suburb: p.suburb
             };
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         return {};
       })();
 
@@ -220,7 +220,7 @@ export const IncidentReport: React.FC = () => {
           if (profile) {
             callTakerName = profile.full_name || profile.display_name || callTakerName;
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
 
       const callTakingRows: string[][] = [
@@ -285,7 +285,7 @@ export const IncidentReport: React.FC = () => {
               if (Array.isArray((parsed as any).stations)) return (parsed as any).stations;
               if (Array.isArray((parsed as any).items)) return (parsed as any).items;
             }
-          } catch {}
+          } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         }
         if (raw && typeof raw === 'object') {
           if (Array.isArray((raw as any).stations)) return (raw as any).stations;
@@ -295,24 +295,6 @@ export const IncidentReport: React.FC = () => {
       };
       const rawDispatched = (dispatching as any)?.dispatched_stations;
       const dispatchedList = normalizeStations(rawDispatched);
-      let jsonString = '';
-      try {
-        if (typeof rawDispatched === 'string') {
-          try {
-            const parsed = JSON.parse(rawDispatched);
-            jsonString = JSON.stringify(parsed, null, 2);
-          } catch {
-            jsonString = rawDispatched;
-          }
-        } else if (rawDispatched && typeof rawDispatched === 'object') {
-          jsonString = JSON.stringify(rawDispatched, null, 2);
-        } else {
-          jsonString = JSON.stringify(dispatchedList, null, 2);
-        }
-      } catch {
-        jsonString = '[]';
-      }
-      
       const localDispatchFormRaw = localStorage.getItem(`vfh_dispatching_form:${inc}`);
       let localDispatchForm: any = {};
       try {
@@ -320,7 +302,7 @@ export const IncidentReport: React.FC = () => {
           const parsed = JSON.parse(localDispatchFormRaw);
           if (parsed && typeof parsed === 'object') localDispatchForm = parsed;
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       const firstNonEmpty = (...vals: any[]) => {
         for (const v of vals) {
           if (v !== undefined && v !== null && String(v).trim() !== '') return String(v);
@@ -339,7 +321,7 @@ export const IncidentReport: React.FC = () => {
             const full = [staff.first_name, staff.middle_name, staff.last_name].filter(Boolean).join(' ').trim();
             if (full) dispatcherName = full;
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
       
       const shiftText = firstNonEmpty((dispatching as any)?.shift_on_duty, localDispatchForm.shiftOnDuty, s.shift);
@@ -384,7 +366,7 @@ export const IncidentReport: React.FC = () => {
             const parsed = JSON.parse(saved);
             if (Array.isArray(parsed)) tableStations = parsed;
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
       
       const dispatchRows: string[][] = [];
@@ -439,7 +421,7 @@ export const IncidentReport: React.FC = () => {
             const parsed = JSON.parse(saved);
             if (Array.isArray(parsed)) respondingList = parsed;
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
 
       const respondingRows: string[][] = [];
@@ -494,7 +476,7 @@ export const IncidentReport: React.FC = () => {
               oic_name: oicStr || ''
             };
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         return {};
       })();
 
@@ -547,7 +529,7 @@ export const IncidentReport: React.FC = () => {
             const parsed = JSON.parse(saved);
             if (Array.isArray(parsed)) finalCasualtyRows = parsed;
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
 
       const casualtyRows = finalCasualtyRows.map((c: any) => [
@@ -599,7 +581,7 @@ export const IncidentReport: React.FC = () => {
               property_type: p.propertyType
             };
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         return {};
       })();
 
@@ -621,7 +603,7 @@ export const IncidentReport: React.FC = () => {
               }));
             }
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
       if (!Array.isArray(pItems)) pItems = [];
 
@@ -717,7 +699,7 @@ export const IncidentReport: React.FC = () => {
           dItems = [];
           if (mainItem) dItems.push(mainItem);
           if (listItems.length > 0) dItems = [...dItems, ...listItems];
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
 
       const damageRows = Array.isArray(dItems) ? dItems.map((d: any) => [
@@ -774,7 +756,7 @@ export const IncidentReport: React.FC = () => {
                }));
              }
           }
-        } catch {}
+        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
 
       let totalCost = 0;
@@ -830,7 +812,7 @@ export const IncidentReport: React.FC = () => {
                       directions: p.directions
                   }];
               }
-          } catch {}
+          } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
       if (!Array.isArray(rItems)) rItems = [];
 
@@ -856,11 +838,11 @@ export const IncidentReport: React.FC = () => {
       // Add Turn-by-Turn Directions
       let lastRouteY = (doc as any).lastAutoTable.finalY + 10;
       
-      rItems.forEach((route: any, index: number) => {
+      rItems.forEach((route: any, _index: number) => {
          let steps: any[] = [];
          // Parse directions if it's a string (JSON), otherwise use as is
          if (typeof route.directions === 'string') {
-             try { steps = JSON.parse(route.directions); } catch {}
+             try { steps = JSON.parse(route.directions); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
          } else if (Array.isArray(route.directions)) {
              steps = route.directions;
          }
@@ -1005,7 +987,7 @@ export const IncidentReport: React.FC = () => {
              const p = JSON.parse(local);
              return p[localField];
            }
-         } catch {}
+         } catch { /* Best-effort operation; errors are intentionally ignored. */ }
          return null;
       };
 
@@ -1072,7 +1054,7 @@ export const IncidentReport: React.FC = () => {
             renderPageNumber: false
           });
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       applyFinalPageNumbers(doc, {
         departmentName: 'King Fahd International Airport',
         departmentType: 'Airport Rescue & Fire Fighting Services',
@@ -1090,7 +1072,7 @@ export const IncidentReport: React.FC = () => {
         sessionStorage.setItem('pdf_source_path', '/control/emergency-incident-logging/report');
         const encodedFileName = encodeURIComponent(fileName);
         navigate(`/pdf-viewer/${encodedFileName}`);
-      } catch (storageErr: any) {
+      } catch  {
         sessionStorage.setItem('pdf_source_section', '/control/emergency-incident-logging');
         sessionStorage.setItem('pdf_source_path', '/control/emergency-incident-logging/report');
         const encodedBlobUrl = encodeURIComponent(blobUrl);

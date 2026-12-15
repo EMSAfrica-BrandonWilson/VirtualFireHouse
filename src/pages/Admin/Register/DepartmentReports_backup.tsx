@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { supabase } from '../../../lib/supabase';
@@ -161,17 +161,12 @@ export const DepartmentReports: React.FC = () => {
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const { isSystemAdmin, userRole } = useAdminCheck();
-  const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('department-reports', '/images/VirtualFireHouse.png');
+  const { imageUrl, loading: _imageLoading, error: _imageError } = usePageImage('department-reports', '/images/VirtualFireHouse.png');
   
   const [departments, setDepartments] = useState<any[]>([]);
   const [loadingDepartments, setLoadingDepartments] = useState(false);
 
-  // Load departments when user or admin status changes
-  useEffect(() => {
-    loadDepartments();
-  }, [currentUser, isSystemAdmin]);
-
-  const loadDepartments = async () => {
+  const loadDepartments = useCallback(async () => {
     try {
       setLoadingDepartments(true);
       
@@ -247,7 +242,12 @@ export const DepartmentReports: React.FC = () => {
     } finally {
       setLoadingDepartments(false);
     }
-  };
+  }, [currentUser, isSystemAdmin, userRole]);
+
+  // Load departments when user or admin status changes
+  useEffect(() => {
+    loadDepartments();
+  }, [currentUser, isSystemAdmin, loadDepartments]);
 
   const generatePDF = async () => {
     // Convert logo URL to base64 for PDF generation

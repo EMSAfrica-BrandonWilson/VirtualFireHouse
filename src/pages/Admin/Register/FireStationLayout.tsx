@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect , useCallback} from 'react';
+import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
@@ -96,20 +96,7 @@ const Select = styled.select<{ $hasError?: boolean }>`
   }
 `;
 
-const Input = styled.input<{ $hasError?: boolean }>`
-  padding: 10px 12px;
-  border: 2px solid ${props => props.$hasError ? '#e74c3c' : '#e0e0e0'};
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  transition: border-color 0.3s ease;
-  
-  &:focus {
-    outline: none;
-    border-color: ${props => props.$hasError ? '#e74c3c' : '#1177BB'};
-    box-shadow: 0 0 0 3px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.1)' : 'rgba(17, 119, 187, 0.1)'};
-  }
-`;
+
 
 const TextArea = styled.textarea`
   padding: 10px 12px;
@@ -257,7 +244,7 @@ interface FireStation {
 
 export const FireStationLayout: React.FC = () => {
   const { user } = useAuth();
-  const navigate = useNavigate();
+  useNavigate();
 
   const [fireStations, setFireStations] = useState<FireStation[]>([]);
   const [selectedFireStationId, setSelectedFireStationId] = useState<number | null>(null);
@@ -284,21 +271,7 @@ export const FireStationLayout: React.FC = () => {
     floor_level: ''
   });
 
-  useEffect(() => {
-    loadFireStations();
-    loadDropdownOptions();
-  }, []);
-
-  useEffect(() => {
-    if (selectedFireStationId) {
-      loadRooms();
-    } else {
-      setRooms([]);
-      setExistingRoomNames(new Set());
-    }
-  }, [selectedFireStationId]);
-
-  const loadFireStations = async () => {
+  const loadFireStations = useCallback(async () => {
     setFireStationsLoading(true);
     try {
       const { data: staffData } = await supabase
@@ -327,9 +300,14 @@ export const FireStationLayout: React.FC = () => {
     } finally {
       setFireStationsLoading(false);
     }
-  };
+  }, [user?.id]);
 
-  const loadRooms = async () => {
+  useEffect(() => {
+    loadFireStations();
+    loadDropdownOptions();
+  }, [loadFireStations]);
+
+  const loadRooms = useCallback(async () => {
     if (!selectedFireStationId) return;
 
     setLoading(true);
@@ -372,7 +350,16 @@ export const FireStationLayout: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedFireStationId]);
+
+  useEffect(() => {
+    if (selectedFireStationId) {
+      loadRooms();
+    } else {
+      setRooms([]);
+      setExistingRoomNames(new Set());
+    }
+  }, [selectedFireStationId, loadRooms]);
 
   const loadDropdownOptions = async () => {
     try {

@@ -439,7 +439,7 @@ export const EquipmentDropdownManagement: React.FC = () => {
         ...(isEditing && editingId && { id: editingId })
       };
 
-      const { data, error } = await supabase.functions.invoke('dropdown-options-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('dropdown-options-crud', {
         method: isEditing ? 'PUT' : 'POST',
         body: payload
       });

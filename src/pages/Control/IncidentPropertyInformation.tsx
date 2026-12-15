@@ -92,13 +92,7 @@ const OptionButton = styled.button`
   &:active { transform: translateY(1px); }
 `;
 
-const OptionsPanel = styled.div`
-  margin-top: 12px;
-  padding: 12px;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  background: #fafafa;
-`;
+
 const PropertiesList = styled.ul`
   list-style: none;
   padding: 0;
@@ -156,8 +150,8 @@ export const IncidentPropertyInformation: React.FC = () => {
   const [typeOptions, setTypeOptions] = useState<string[]>(['Single-Family Dwelling', 'Commercial Warehouse', 'Apartment Building']);
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [showTypeModal, setShowTypeModal] = useState(false);
-  const [newLegalOption, setNewLegalOption] = useState('');
-  const [newTypeOption, setNewTypeOption] = useState('');
+  const [_newLegalOption, _setNewLegalOption] = useState('');
+  const [_newTypeOption, _setNewTypeOption] = useState('');
   const [properties, setProperties] = useState<Array<{
     ownerName: string;
     ownerContact: string;
@@ -188,7 +182,7 @@ export const IncidentPropertyInformation: React.FC = () => {
         const arr = JSON.parse(savedList);
         if (Array.isArray(arr)) setProperties(arr);
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, [incidentNumber]);
   useEffect(() => {
     if (!incidentNumber) return;
@@ -197,26 +191,16 @@ export const IncidentPropertyInformation: React.FC = () => {
       legalDescription, propertyType,
       legalOptions, typeOptions
     };
-    try { localStorage.setItem(`vfh_property_info:${incidentNumber}`, JSON.stringify(snapshot)); } catch {}
+    try { localStorage.setItem(`vfh_property_info:${incidentNumber}`, JSON.stringify(snapshot)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, [incidentNumber, ownerName, ownerContact, occupantName, occupantContact, legalDescription, propertyType, legalOptions, typeOptions]);
   useEffect(() => {
     if (!incidentNumber) return;
-    try { localStorage.setItem(`vfh_property_info_list:${incidentNumber}`, JSON.stringify(properties)); } catch {}
+    try { localStorage.setItem(`vfh_property_info_list:${incidentNumber}`, JSON.stringify(properties)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, [incidentNumber, properties]);
-  const addLegalOption = () => {
-    const t = newLegalOption.trim();
-    if (!t) return;
-    if (!legalOptions.includes(t)) setLegalOptions(prev => [...prev, t]);
-    setNewLegalOption('');
-  };
-  const addTypeOption = () => {
-    const t = newTypeOption.trim();
-    if (!t) return;
-    if (!typeOptions.includes(t)) setTypeOptions(prev => [...prev, t]);
-    setNewTypeOption('');
-  };
-  const removeLegalOption = (opt: string) => setLegalOptions(prev => prev.filter(o => o !== opt));
-  const removeTypeOption = (opt: string) => setTypeOptions(prev => prev.filter(o => o !== opt));
+  
+  
+  
+  
   const addProperty = () => {
     const record = {
       ownerName: ownerName || '',

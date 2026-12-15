@@ -730,7 +730,7 @@ export const AdminOrders: React.FC = () => {
       const filePath = fileName;
 
       // Upload file to Supabase Storage
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const { data: _uploadData, error: uploadError } = await supabase.storage
         .from('station-orders-documents')
         .upload(filePath, selectedFile, {
           cacheControl: '3600',

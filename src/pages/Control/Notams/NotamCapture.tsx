@@ -122,9 +122,7 @@ const FormGroup = styled.div`
   flex-direction: column;
 `;
 
-const FullWidthFormGroup = styled(FormGroup)`
-  grid-column: 1 / -1;
-`;
+
 
 const FormLabel = styled.label`
   display: block;
@@ -384,7 +382,7 @@ interface NotamRecord extends NotamFormData {
 
 export const NotamCapture: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('notam-capture', '/images/notam.jpg');
-  const { user } = useAuth();
+  const { user: _user } = useAuth();
   
   const [formData, setFormData] = useState<NotamFormData>({
     notam_ref: 'OEJDYNYX',

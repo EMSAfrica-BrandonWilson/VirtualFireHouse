@@ -91,29 +91,11 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const ContentWrapper = styled.div`
-  background: white;
-  border: none;
-  padding: 20px;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-`;
 
-const FormSection = styled.div`
-  margin-bottom: 25px;
-  background: #f9f9f9;
-  border: 1px solid #e0e0e0;
-  border-radius: 4px;
-  padding: 15px;
-`;
 
-const SectionHeader = styled.h2`
-  color: #333;
-  font-size: 16px;
-  margin-top: 0;
-  margin-bottom: 15px;
-  border-bottom: 1px solid #ddd;
-  padding-bottom: 8px;
-`;
+
+
+
 
 const FormGroup = styled.div`
   margin-bottom: 15px;
@@ -122,9 +104,7 @@ const FormGroup = styled.div`
   width: 100%;
 `;
 
-const FormGroupFull = styled(FormGroup)`
-  grid-column: 1 / -1;
-`;
+
 
 const Label = styled.label`
   font-weight: bold;
@@ -162,19 +142,7 @@ const Select = styled.select`
   }
 `;
 
-const TextArea = styled.textarea`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  resize: vertical;
-  min-height: 80px;
-  &:focus {
-    border-color: #1177BB;
-    outline: none;
-  }
-`;
+
 
 // removed ButtonContainer (no longer used)
 
@@ -251,45 +219,11 @@ const InlineFormGrid = styled.div`
   @media (max-width: 640px) { grid-template-columns: 1fr; }
 `;
 
-const CallTakingContainer = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-`;
 
-const FormGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
-  
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-  }
-`;
 
-const StatusBadge = styled.span<{ $status: string }>`
-  background-color: ${props => {
-    switch(props.$status.toLowerCase()) {
-      case 'active': return '#e3f2fd';
-      case 'pending': return '#fff3e0';
-      case 'closed': return '#ffebee';
-      default: return '#f5f5f5';
-    }
-  }};
-  color: ${props => {
-    switch(props.$status.toLowerCase()) {
-      case 'active': return '#1565c0';
-      case 'pending': return '#ef6c00';
-      case 'closed': return '#c62828';
-      default: return '#616161';
-    }
-  }};
-  padding: 6px 12px;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: bold;
-  border: 1px solid currentColor;
-`;
+
+
+
 
 export const IncidentCallTaking: React.FC = () => {
   const navigate = useNavigate();
@@ -300,7 +234,7 @@ export const IncidentCallTaking: React.FC = () => {
       try {
         const parsed = JSON.parse(persisted);
         if (parsed && typeof parsed === 'object') return parsed;
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
     const localShift = localStorage.getItem('vfh_shift_on_duty') || '';
     const localCallTaker = localStorage.getItem('vfh_call_taker_id') || '';
@@ -398,11 +332,7 @@ export const IncidentCallTaking: React.FC = () => {
     });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    console.log('Submitting incident call:', formData);
-    // TODO: Implement actual submission logic
-  };
+  
 
   const initiateNewIncident = () => {
     const dateStr = getLocalDateString();
@@ -513,7 +443,7 @@ export const IncidentCallTaking: React.FC = () => {
     if (formData.incidentNumber) {
       setIsActiveIncident(true);
     }
-  }, []);
+  }, [formData.incidentNumber]);
   
   React.useEffect(() => {
     if (!formData.incidentNumber) {
@@ -529,7 +459,7 @@ export const IncidentCallTaking: React.FC = () => {
       localStorage.setItem('vfh_current_incident_number', fixed);
       setIsActiveIncident(true);
     }
-  }, []);
+  }, [formData]);
   
   React.useEffect(() => {
     const inc = formData.incidentNumber || localStorage.getItem('vfh_current_incident_number') || '';
@@ -541,32 +471,32 @@ export const IncidentCallTaking: React.FC = () => {
         const parsed = JSON.parse(df);
         if (parsed && (parsed.dispatchDate || parsed.dispatchTime || parsed.dispatcher)) activated = true;
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     try {
       const ds = localStorage.getItem(`vfh_dispatched_stations:${inc}`);
       if (ds) {
         const parsed = JSON.parse(ds);
         if (Array.isArray(parsed) && parsed.length > 0) activated = true;
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     try {
       const rv = localStorage.getItem(`vfh_responding_vehicles:${inc}`);
       if (rv) {
         const parsed = JSON.parse(rv);
         if (Array.isArray(parsed) && parsed.length > 0) activated = true;
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     try {
       const narr = localStorage.getItem(`vfh_incident_narrative:${inc}`);
       if (narr) {
         const parsed = JSON.parse(narr);
         if (Array.isArray(parsed) && parsed.length > 0) activated = true;
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     try {
       const oic = localStorage.getItem(`vfh_incident_narrative_oic:${inc}`) || '';
       if (oic && oic.trim()) activated = true;
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     setOtherActivatedLocal(activated);
   }, [formData.incidentNumber, isActiveIncident]);
   
@@ -623,8 +553,8 @@ export const IncidentCallTaking: React.FC = () => {
         alert(`Failed to record cancellation: ${error.message}`);
         return;
       }
-      try { localStorage.removeItem('vfh_call_taking_form'); } catch {}
-      try { localStorage.setItem('vfh_current_incident_number', ''); } catch {}
+      try { localStorage.removeItem('vfh_call_taking_form'); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+      try { localStorage.setItem('vfh_current_incident_number', ''); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       cancelIncident();
       setShowCancelModal(false);
       alert('Incident cancelled and recorded');

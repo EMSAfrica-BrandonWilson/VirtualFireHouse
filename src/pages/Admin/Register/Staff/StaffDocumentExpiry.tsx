@@ -201,21 +201,9 @@ const SuccessMessage = styled.div`
   font-size: 14px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
 
-const InfoBox = styled.div`
-  background-color: #e3f2fd;
-  border-left: 4px solid #1177BB;
-  padding: 12px;
-  margin-bottom: 20px;
-  border-radius: 4px;
-  font-size: 14px;
-`;
+
+
 
 const WarningBox = styled.div`
   background-color: #fff8e1;
@@ -451,12 +439,12 @@ export const StaffDocumentExpiry: React.FC = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [staffId, setStaffId] = useState<number | null>(null);
-  const [employeeNumber, setEmployeeNumber] = useState<string>('');
+  const [_employeeNumber, setEmployeeNumber] = useState<string>('');
   const [isEditing, setIsEditing] = useState(false);
   const [editingDocumentId, setEditingDocumentId] = useState<number | null>(null);
   const [basicInfoCompleted, setBasicInfoCompleted] = useState(false);
   const [staffInfo, setStaffInfo] = useState<{ name: string; employeeNumber: string } | null>(null);
-  const [staffInfoLoading, setStaffInfoLoading] = useState(true);
+  const [_staffInfoLoading, setStaffInfoLoading] = useState(true);
   const [documentRecords, setDocumentRecords] = useState<DocumentRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(false);
 
@@ -611,7 +599,7 @@ export const StaffDocumentExpiry: React.FC = () => {
     setSuccess('');
 
     try {
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: {
           action: 'delete',
@@ -733,7 +721,7 @@ export const StaffDocumentExpiry: React.FC = () => {
         requestData.id = editingDocumentId;
       }
 
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
+      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
         body: requestData
       });

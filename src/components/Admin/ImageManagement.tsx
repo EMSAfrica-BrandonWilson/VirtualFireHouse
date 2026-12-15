@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef , useCallback} from 'react';
 import styled from 'styled-components';
 import { useAdminCheck } from '../../hooks/useAdminCheck';
 import { ImageManagementService } from '../../lib/imageManagementService';
@@ -278,14 +278,7 @@ export const ImageManagement: React.FC = () => {
     }
   }, [error, success]);
 
-  // Load images on component mount
-  useEffect(() => {
-    if (isAdmin) {
-      loadImages();
-    }
-  }, [isAdmin, currentPage]);
-
-  const loadImages = async () => {
+  const loadImages = useCallback(async () => {
     try {
       setLoadingImages(true);
       const result = await ImageManagementService.listImages(currentPage, 12);
@@ -296,7 +289,14 @@ export const ImageManagement: React.FC = () => {
     } finally {
       setLoadingImages(false);
     }
-  };
+  }, [currentPage]);
+
+  // Load images on component mount
+  useEffect(() => {
+    if (isAdmin) {
+      loadImages();
+    }
+  }, [isAdmin, currentPage, loadImages]);
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];

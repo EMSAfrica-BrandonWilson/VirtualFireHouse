@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect , useCallback} from 'react';
 import { supabase } from '../lib/supabase';
 
 interface UseSupabaseDataOptions {
@@ -14,7 +14,7 @@ export function useSupabaseData<T = any>(options: UseSupabaseDataOptions) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -54,7 +54,7 @@ export function useSupabaseData<T = any>(options: UseSupabaseDataOptions) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [options.filters, options.limit, options.orderBy, options.select, options.table]);
 
   const insertData = async (newData: Partial<T>) => {
     try {
@@ -125,7 +125,7 @@ export function useSupabaseData<T = any>(options: UseSupabaseDataOptions) {
 
   useEffect(() => {
     fetchData();
-  }, [options.table, JSON.stringify(options.filters)]);
+  }, [fetchData]);
 
   return {
     data,

@@ -22,14 +22,7 @@ const Title = styled.h1`
   margin-bottom: 10px;
 `;
 
-const FormHeading = styled.h2`
-  font-size: 1.3rem;
-  color: #1177BB;
-  font-weight: 600;
-  margin-bottom: 20px;
-  padding-bottom: 10px;
-  border-bottom: 2px solid #FF9900;
-`;
+
 
 const Divider = styled.hr`
   width: 100%;
@@ -61,16 +54,7 @@ const FormContainer = styled.form`
   margin-top: 15px;
 `;
 
-const FieldRow = styled.div`
-  display: flex;
-  gap: 20px;
-  margin-bottom: 15px;
-  
-  @media (max-width: 768px) {
-    flex-direction: column;
-    gap: 15px;
-  }
-`;
+
 
 const ThreeColumnRow = styled.div`
   display: grid;
@@ -297,18 +281,7 @@ const SuccessMessage = styled.div`
   font-size: 14px;
 `;
 
-const WarningMessage = styled.div`
-  background-color: #fff8e1;
-  color: #f57c00;
-  padding: 10px;
-  border-radius: 6px;
-  border: 1px solid #ffd54f;
-  margin-bottom: 15px;
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-`;
+
 
 const DuplicateModalOverlay = styled.div`
   position: fixed;
@@ -339,11 +312,7 @@ const DuplicateModalActions = styled.div`
   margin-top: 16px;
 `;
 
-const ButtonGroup = styled.div`
-  display: flex;
-  gap: 10px;
-  margin-top: 10px;
-`;
+
 
 const LoadButton = styled.button`
   background-color: #ff9800;
@@ -356,8 +325,13 @@ const LoadButton = styled.button`
   cursor: pointer;
   transition: background-color 0.3s ease;
   
-  &:hover {
+  &:hover:not(:disabled) {
     background-color: #f57c00;
+  }
+
+  &:disabled {
+    background-color: #cccccc;
+    cursor: not-allowed;
   }
 `;
 
@@ -538,6 +512,28 @@ interface Rank {
   is_active: boolean;
 }
 
+const StaffBasicInfoImage: React.FC = () => {
+  const { imageUrl, loading } = usePageImage('staff', '/images/Staff.png');
+
+  if (loading) {
+    return <ImagePlaceholder>Loading image...</ImagePlaceholder>;
+  }
+
+  if (imageUrl) {
+    return (
+      <HeaderImage
+        src={imageUrl}
+        alt="Staff Registration"
+        onError={(event: React.SyntheticEvent<HTMLImageElement>) => {
+          event.currentTarget.src = '/images/Staff.png';
+        }}
+      />
+    );
+  }
+
+  return <ImagePlaceholder>No image available</ImagePlaceholder>;
+};
+
 export const StaffBasicInfo: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -573,7 +569,7 @@ export const StaffBasicInfo: React.FC = () => {
   const [dataLoading, setDataLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [warning, setWarning] = useState('');
+  const [_warning, setWarning] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
   const [isEditing, setIsEditing] = useState(false);
   const [existingStaffId, setExistingStaffId] = useState<number | null>(null);
@@ -629,7 +625,7 @@ export const StaffBasicInfo: React.FC = () => {
       setFilteredStations([]);
       setFormData(prev => ({ ...prev, stationId: '' }));
     }
-  }, [formData.departmentId, stations]);
+  }, [formData.departmentId, stations, formData.stationId]);
 
   // Calculate age when date of birth changes
   useEffect(() => {
@@ -856,12 +852,14 @@ export const StaffBasicInfo: React.FC = () => {
       if (result) {
         setExistingStaffId((result as any).staff_id);
         setDuplicateEmployee({ id: (result as any).staff_id, name: `${(result as any).first_name} ${(result as any).last_name}` });
-        setShowDuplicateModal(true);
       } else {
-        setEmployeeNumberChecked(true);
+        setExistingStaffId(null);
+        setDuplicateEmployee(null);
       }
+      setShowDuplicateModal(true);
     } catch (error: any) {
       console.error('Error checking employee number:', error);
+      setError(error.message || 'Failed to check employee number');
     } finally {
       setLoading(false);
     }
@@ -875,12 +873,23 @@ export const StaffBasicInfo: React.FC = () => {
     }
   };
 
-  const handleContinueNew = () => {
+  const handleAddNewEmployee = () => {
     setWarning('');
     setEmployeeNumberChecked(true);
     setExistingStaffId(null);
     setDuplicateEmployee(null);
     setShowDuplicateModal(false);
+  };
+
+  const handleCancelDuplicate = () => {
+    setWarning('');
+    setError('');
+    setFormData(prev => ({ ...prev, employeeNumber: '' }));
+    setEmployeeNumberChecked(false);
+    setExistingStaffId(null);
+    setDuplicateEmployee(null);
+    setShowDuplicateModal(false);
+    document.getElementById('employeeNumber')?.focus();
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -893,8 +902,9 @@ export const StaffBasicInfo: React.FC = () => {
     if (name === 'employeeNumber') {
       setEmployeeNumberChecked(false);
       setWarning('');
+      setError('');
     }
-    
+
     if (name === 'photo' && files && files[0]) {
       const file = files[0];
       setFormData(prev => ({ ...prev, photo: file }));
@@ -1141,15 +1151,7 @@ export const StaffBasicInfo: React.FC = () => {
               </Paragraph>
             </Column>
             <ImageColumn>
-              {usePageImage && (() => { const { imageUrl, loading } = usePageImage('staff', '/images/Staff.png'); return (
-                loading ? (
-                  <ImagePlaceholder>Loading image...</ImagePlaceholder>
-                ) : imageUrl ? (
-                  <HeaderImage src={imageUrl} alt="Staff Registration" onError={(e: React.SyntheticEvent<HTMLImageElement>) => { e.currentTarget.src = '/images/Staff.png'; }} />
-                ) : (
-                  <ImagePlaceholder>No image available</ImagePlaceholder>
-                )
-              ); })()}
+              <StaffBasicInfoImage />
             </ImageColumn>
           </FlexRow>
         </div>
@@ -1168,24 +1170,43 @@ export const StaffBasicInfo: React.FC = () => {
         {error && <ErrorMessage>{error}</ErrorMessage>}
         {success && <SuccessMessage>{success}</SuccessMessage>}
         {showDuplicateModal && (
-          <DuplicateModalOverlay onClick={(e) => { if (e.target === e.currentTarget) setShowDuplicateModal(false); }}>
+          <DuplicateModalOverlay onClick={(e) => { if (e.target === e.currentTarget) handleCancelDuplicate(); }}>
             <DuplicateModalBox>
-              <div style={{ color: '#1177BB', fontSize: '1.4rem', fontWeight: 700, marginBottom: '10px' }}>Employee Already Registered</div>
+              <div style={{ color: '#1177BB', fontSize: '1.4rem', fontWeight: 700, marginBottom: '10px' }}>
+                {duplicateEmployee ? 'Employee Already Registered' : 'Employee Number Not Found'}
+              </div>
               <div style={{ fontSize: '14px', color: '#333' }}>
-                The employee number "{formData.employeeNumber}" already exists{duplicateEmployee?.name ? ` for ${duplicateEmployee.name}` : ''}.
+                {duplicateEmployee
+                  ? `The employee number "${formData.employeeNumber}" already exists${duplicateEmployee.name ? ` for ${duplicateEmployee.name}` : ''}.`
+                  : `The employee number "${formData.employeeNumber}" was not found. Would you like to add this employee?`}
               </div>
               <DuplicateModalActions>
-                <LoadButton onClick={handleLoadExisting} type="button">Load Employee</LoadButton>
-                <CancelButton onClick={handleContinueNew} type="button" style={{ marginTop: 0, padding: '8px 16px' }}>Continue as New</CancelButton>
+                <LoadButton onClick={handleLoadExisting} type="button" disabled={!duplicateEmployee}>Load Employee</LoadButton>
+                <LoadButton onClick={handleAddNewEmployee} type="button" disabled={!!duplicateEmployee}>Add New Employee</LoadButton>
+                <CancelButton onClick={handleCancelDuplicate} type="button" style={{ marginTop: 0, padding: '8px 16px' }}>Cancel</CancelButton>
               </DuplicateModalActions>
             </DuplicateModalBox>
           </DuplicateModalOverlay>
         )}
         
         <FormContainer onSubmit={handleSubmit}>
-          <fieldset disabled={isViewMode} style={{ border: 'none', padding: 0, margin: 0 }}>
-          {/* Department, Station, and Employee Number - Three columns on one row */}
+          {/* Employee Number, Department, and Station - Three columns on one row */}
           <ThreeColumnRow>
+            <FieldColumn>
+              <Label htmlFor="employeeNumber">Employee Number *</Label>
+              <Input
+                type="text"
+                id="employeeNumber"
+                name="employeeNumber"
+                value={formData.employeeNumber}
+                onChange={handleInputChange}
+                onBlur={handleEmployeeNumberBlur}
+                required
+                placeholder="Enter unique employee number"
+                $hasError={fieldErrors.employeeNumber}
+                disabled={isEditing || isViewMode}
+              />
+            </FieldColumn>
             <FieldColumn>
               <Label htmlFor="departmentId">Select Fire Department *</Label>
               <Select
@@ -1195,7 +1216,7 @@ export const StaffBasicInfo: React.FC = () => {
                 onChange={handleInputChange}
                 required
                 $hasError={fieldErrors.departmentId}
-                disabled={dataLoading}
+                disabled={!employeeNumberChecked || dataLoading || isViewMode}
               >
                 <option value="">{dataLoading ? 'Loading departments...' : 'Select fire department'}</option>
                 {departments.map(dept => (
@@ -1214,7 +1235,7 @@ export const StaffBasicInfo: React.FC = () => {
                 onChange={handleInputChange}
                 required
                 $hasError={fieldErrors.stationId}
-                disabled={!formData.departmentId || dataLoading}
+                disabled={!employeeNumberChecked || !formData.departmentId || dataLoading || isViewMode}
               >
                 <option value="">
                   {!formData.departmentId ? 'Select department first' : 'Select fire station'}
@@ -1226,23 +1247,9 @@ export const StaffBasicInfo: React.FC = () => {
                 ))}
               </Select>
             </FieldColumn>
-            <FieldColumn>
-              <Label htmlFor="employeeNumber">Employee Number *</Label>
-              <Input
-                type="text"
-                id="employeeNumber"
-                name="employeeNumber"
-                value={formData.employeeNumber}
-                onChange={handleInputChange}
-                onBlur={handleEmployeeNumberBlur}
-                required
-                placeholder="Enter unique employee number"
-                $hasError={fieldErrors.employeeNumber}
-                disabled={isEditing}
-              />
-            </FieldColumn>
           </ThreeColumnRow>
 
+          <fieldset disabled={!employeeNumberChecked || isViewMode} style={{ border: 'none', padding: 0, margin: 0 }}>
           {/* Name Fields */}
           <ThreeColumnRow>
             <FieldColumn>
@@ -1483,10 +1490,10 @@ export const StaffBasicInfo: React.FC = () => {
           {/* Submit Buttons */}
           {!isViewMode && (
             <div style={{ display: 'flex', gap: '10px', marginTop: '0px' }}>
-              <SubmitButton type="submit" disabled={loading}>
+              <SubmitButton type="submit" disabled={loading || !employeeNumberChecked}>
                 {loading ? 'Saving...' : isEditing ? 'Update Information' : 'Save Information'}
               </SubmitButton>
-              <SaveAndNextButton onClick={handleSaveAndNext} type="button" disabled={loading}>
+              <SaveAndNextButton onClick={handleSaveAndNext} type="button" disabled={loading || !employeeNumberChecked}>
                 {loading ? 'Saving...' : 'Save and Next'}
               </SaveAndNextButton>
               {isEditing && (

@@ -116,8 +116,8 @@ export const validateForm = {
   },
   
   phone: (phone: string): string | null => {
-    const phoneRegex = /^[\+]?[1-9][\d]{0,15}$/;
-    if (phone && !phoneRegex.test(phone.replace(/[\s\-\(\)]/g, ''))) {
+    const phoneRegex = /^[+]?[1-9][\d]{0,15}$/;
+    if (phone && !phoneRegex.test(phone.replace(/[\s()-]/g, ''))) {
       return 'Please enter a valid phone number.';
     }
     return null;

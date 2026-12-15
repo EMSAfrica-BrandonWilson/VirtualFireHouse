@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useAdminCheck } from '../../../hooks/useAdminCheck';
-import { formatDateTime, formatDateOnly, formatDateTimeReadable } from '../../../lib/utils';
+import { formatDateTime, formatDateOnly } from '../../../lib/utils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF, cleanupTrailingBlankPages } from '../../../utils/pdfReportHelper';
@@ -227,8 +227,8 @@ interface Department {
 export const DepartmentInformationReport: React.FC = () => {
   const navigate = useNavigate();
   const { user: currentUser, userProfile } = useAuth();
-  const { isSystemAdmin, userRole } = useAdminCheck();
-  const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('department-information-report', '/images/VirtualFireHouse.png');
+  const { isSystemAdmin, userRole: _userRole } = useAdminCheck();
+  const { imageUrl, loading: _imageLoading, error: _imageError } = usePageImage('department-information-report', '/images/VirtualFireHouse.png');
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [departmentsLoading, setDepartmentsLoading] = useState(false);
@@ -378,7 +378,7 @@ export const DepartmentInformationReport: React.FC = () => {
       const logoBase64 = await generatePDFLogo();
       
       // Generate display timestamp (unused for viewer key)
-      const timestamp = formatDateOnly(new Date());
+      void (formatDateOnly(new Date()));
 
       // Create PDF document
       const doc = new jsPDF('landscape');

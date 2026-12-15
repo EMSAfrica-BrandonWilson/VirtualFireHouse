@@ -102,9 +102,7 @@ const FormGroupWide = styled(FormGroup)`
   grid-column: span 2;
 `;
 
-const FormGroupMedium = styled(FormGroup)`
-  grid-column: span 2;
-`;
+
 
 const Input = styled.input`
   width: 100%;
@@ -246,7 +244,7 @@ export const RespondingResources: React.FC = () => {
             return;
           }
         }
-      } catch {}
+      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       try {
         const { data } = await supabase
           .from('03_ecc_03_02_Incident_Call_Dispatching')
@@ -273,7 +271,7 @@ export const RespondingResources: React.FC = () => {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) setResponding(parsed);
       }
-    } catch {}
+    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   }, [form.incidentNumber]);
 
   useEffect(() => {
@@ -347,7 +345,7 @@ export const RespondingResources: React.FC = () => {
     };
     const next = [...responding, entry];
     setResponding(next);
-    try { localStorage.setItem(storageVehiclesKey(inc), JSON.stringify(next)); } catch {}
+    try { localStorage.setItem(storageVehiclesKey(inc), JSON.stringify(next)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     setForm(prev => ({ ...prev, assignedVehicle: '' }));
   };
 
@@ -356,7 +354,7 @@ export const RespondingResources: React.FC = () => {
     const next = responding.filter(r => r.vehicle_value !== vehicleValue);
     setResponding(next);
     if (inc) {
-      try { localStorage.setItem(storageVehiclesKey(inc), JSON.stringify(next)); } catch {}
+      try { localStorage.setItem(storageVehiclesKey(inc), JSON.stringify(next)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
   };
 
@@ -365,15 +363,7 @@ export const RespondingResources: React.FC = () => {
     setTimeout(() => focusRef.current?.focus(), 0);
   };
 
-  const onCancel = () => {
-    setForm(prev => ({
-      ...prev,
-      assignedStation: '', assignedVehicle: '', primaryResource: '', secondaryResource: '',
-      assignedStation2: '', assignedVehicle2: '', primaryResource2: '', secondaryResource2: '',
-      assignedStation3: '', assignedVehicle3: '', primaryResource3: '', secondaryResource3: ''
-    }));
-    setIsActive(false);
-  };
+  
 
   const onDispatch = async () => {
     const inc = localStorage.getItem('vfh_current_incident_number') || form.incidentNumber || '';

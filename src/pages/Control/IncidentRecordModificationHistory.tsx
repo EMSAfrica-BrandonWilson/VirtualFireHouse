@@ -123,7 +123,7 @@ export const IncidentRecordModificationHistory: React.FC = () => {
       })
       .subscribe();
     return () => {
-      try { supabase.removeChannel(ch); } catch {}
+      try { supabase.removeChannel(ch); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     };
   }, [incidentNumber]);
   return (
