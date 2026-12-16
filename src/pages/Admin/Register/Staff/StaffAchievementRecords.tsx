@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../../hooks/usePageImage';
-import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
 import { loadStaffHeadingInfo } from './loadStaffHeadingInfo';
+import { RecordFields, RecordFormLayout, StaffAttachmentPanel, useStaffRecordTools } from './StaffRecordTools';
+import { achievementReport } from './staffAdditionalReports';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -101,7 +102,8 @@ const FormContainer = styled.form`
 
 const FieldRow = styled.div`
   display: flex;
-  gap: 20px;
+  flex-direction: column;
+  gap: 15px;
   margin-bottom: 15px;
   
   @media (max-width: 768px) {
@@ -311,6 +313,7 @@ interface Achievement {
   achievement_date: string;
   description: string;
   recognition_details: string;
+  document_attachment_path?: string | null;
 }
 
 interface AchievementFormData {
@@ -321,7 +324,7 @@ interface AchievementFormData {
 }
 
 export const StaffAchievementRecords: React.FC = () => {
-  useNavigate();
+  const tools = useStaffRecordTools('02_admin_staff_5_achievements', 'achievement_id', '/admin/register/staff/achievement-records', 'Staff Achievement Records');
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
   const [formData, setFormData] = useState<AchievementFormData>({
     achievement_type: '',
@@ -332,6 +335,7 @@ export const StaffAchievementRecords: React.FC = () => {
 
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [loading, setLoading] = useState(false);
+  const [recordsLoadFailed, setRecordsLoadFailed] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [staffId, setStaffId] = useState<number | null>(null);
@@ -369,6 +373,7 @@ export const StaffAchievementRecords: React.FC = () => {
 
   const loadAchievements = async (staffId: number) => {
     setLoading(true);
+    setRecordsLoadFailed(true);
     try {
       const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
@@ -385,7 +390,9 @@ export const StaffAchievementRecords: React.FC = () => {
         return;
       }
 
-      setAchievements(data?.data || []);
+      if (!Array.isArray(data?.data)) throw new Error('Invalid achievement records response.');
+      setAchievements(data.data);
+      setRecordsLoadFailed(false);
     } catch (error: any) {
       console.error('Error loading achievements:', error);
       setError('Failed to load achievement records');
@@ -400,6 +407,7 @@ export const StaffAchievementRecords: React.FC = () => {
   };
 
   const handleAddNew = () => {
+    tools.reset();
     setFormData({
       achievement_type: '',
       achievement_date: '',
@@ -413,6 +421,7 @@ export const StaffAchievementRecords: React.FC = () => {
   };
 
   const handleEdit = (achievement: Achievement) => {
+    tools.reset(achievement.document_attachment_path || null);
     setFormData({
       achievement_type: achievement.achievement_type || '',
       achievement_date: achievement.achievement_date || '',
@@ -426,6 +435,7 @@ export const StaffAchievementRecords: React.FC = () => {
   };
 
   const handleCancel = () => {
+    tools.reset();
     setFormData({
       achievement_type: '',
       achievement_date: '',
@@ -456,39 +466,19 @@ export const StaffAchievementRecords: React.FC = () => {
     setSuccess('');
 
     try {
-      const requestData = {
-        action: editingAchievementId ? 'update' : 'create',
-        table: '02_admin_staff_5_achievements',
-        data: editingAchievementId ? {
-          id: editingAchievementId,
-          achievement_type: formData.achievement_type || null,
-          achievement_date: formData.achievement_date || null,
-          description: formData.description || null,
-          recognition_details: formData.recognition_details || null
-        } : {
-          staff_id: staffId,
-          achievement_type: formData.achievement_type || null,
-          achievement_date: formData.achievement_date || null,
-          description: formData.description || null,
-          recognition_details: formData.recognition_details || null
-        }
-      };
-
-      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-        method: 'POST',
-        body: requestData
+      const warning = await tools.save(staffId, editingAchievementId, {
+        achievement_type: formData.achievement_type || null,
+        achievement_date: formData.achievement_date || null,
+        description: formData.description || null,
+        recognition_details: formData.recognition_details || null
       });
-
-      if (error) {
-        throw new Error(error.message || 'Failed to save achievement record');
-      }
-
-      setSuccess(editingAchievementId ? 'Achievement updated successfully!' : 'Achievement added successfully!');
-      
-      // Clear form and reload list
+      const message = editingAchievementId !== null ? 'Achievement updated successfully!' : 'Achievement added successfully!';
       handleCancel();
+      setSuccess(message);
+      if (warning) setError(warning);
       await loadAchievements(staffId);
     } catch (error: any) {
+      console.error('Error saving achievement:', error);
       setError(error.message || 'An error occurred while saving the achievement');
     } finally {
       setLoading(false);
@@ -505,25 +495,15 @@ export const StaffAchievementRecords: React.FC = () => {
     setSuccess('');
 
     try {
-      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-        method: 'POST',
-        body: {
-          action: 'delete',
-          table: '02_admin_staff_5_achievements',
-          id: achievementId
-        }
-      });
-
-      if (error) {
-        throw new Error(error.message || 'Failed to delete achievement');
-      }
-
+      if (!staffId) throw new Error('No staff member is selected.');
+      const record = achievements.find(item => item.achievement_id === achievementId);
+      if (!record) throw new Error('The achievement could not be found.');
+      const warning = await tools.deleteRecord(staffId, achievementId, record.document_attachment_path || null);
+      if (warning) setError(warning);
       setSuccess('Achievement deleted successfully!');
-      
-      if (staffId) {
-        await loadAchievements(staffId);
-      }
+      await loadAchievements(staffId);
     } catch (error: any) {
+      console.error('Error deleting achievement:', error);
       setError(error.message || 'An error occurred while deleting the achievement');
     } finally {
       setLoading(false);
@@ -570,12 +550,16 @@ export const StaffAchievementRecords: React.FC = () => {
         )}
         
         {error && <ErrorMessage>{error}</ErrorMessage>}
+        {tools.pdfError && <ErrorMessage role="alert">{tools.pdfError}</ErrorMessage>}
         {success && <SuccessMessage>{success}</SuccessMessage>}
-        
+
         {!showForm && (
-          <AddButton onClick={handleAddNew} disabled={!basicInfoCompleted || loading}>
-            Add New Achievement
-          </AddButton>
+          <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '10px' }}>
+            <AddButton onClick={handleAddNew} disabled={!basicInfoCompleted || loading || tools.printing}>Add New Achievement</AddButton>
+            <SubmitButton type="button" disabled={!staffInfo || loading || recordsLoadFailed || !achievements.length || tools.printing} onClick={() => {
+              if (staffInfo) { const report = achievementReport(achievements); void tools.print(staffInfo, report.columns, report.rows); }
+            }}>{tools.printing ? 'Generating PDF...' : 'Print to PDF'}</SubmitButton>
+          </div>
         )}
 
         {showForm && (
@@ -584,6 +568,7 @@ export const StaffAchievementRecords: React.FC = () => {
               {editingAchievementId ? 'Edit Achievement Record' : 'Add New Achievement Record'}
             </h3>
             
+            <RecordFormLayout><RecordFields>
             <FieldRow>
               <FieldColumn>
                 <Label htmlFor="achievement_type">Achievement Type *</Label>
@@ -638,9 +623,10 @@ export const StaffAchievementRecords: React.FC = () => {
                 />
               </FieldColumn>
             </FieldRow>
+            </RecordFields><StaffAttachmentPanel tools={tools} disabled={loading} /></RecordFormLayout>
 
             <div style={{ marginTop: '20px' }}>
-              <SubmitButton type="submit" disabled={loading}>
+              <SubmitButton type="submit" disabled={loading || tools.invalid}>
                 {loading ? 'Saving...' : editingAchievementId ? 'Update Achievement' : 'Add Achievement'}
               </SubmitButton>
               <CancelButton type="button" onClick={handleCancel} disabled={loading}>
@@ -672,14 +658,14 @@ export const StaffAchievementRecords: React.FC = () => {
                     <ActionButton 
                       $variant="edit" 
                       onClick={() => handleEdit(achievement)}
-                      disabled={loading}
+                      disabled={loading || tools.printing}
                     >
                       Edit
                     </ActionButton>
                     <ActionButton 
                       $variant="delete" 
                       onClick={() => handleDelete(achievement.achievement_id)}
-                      disabled={loading}
+                      disabled={loading || tools.printing}
                     >
                       Delete
                     </ActionButton>
@@ -690,7 +676,7 @@ export const StaffAchievementRecords: React.FC = () => {
           </Table>
         )}
 
-        {!showForm && achievements.length === 0 && !loading && (
+        {!showForm && achievements.length === 0 && !loading && !recordsLoadFailed && (
           <EmptyState>
             No achievement records added yet. Click "Add New Achievement" to get started.
           </EmptyState>

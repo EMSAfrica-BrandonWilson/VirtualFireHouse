@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../../hooks/usePageImage';
-import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
 import { loadStaffHeadingInfo } from './loadStaffHeadingInfo';
+import { RecordFields, RecordFormLayout, StaffAttachmentPanel, useStaffRecordTools } from './StaffRecordTools';
+import { disciplinaryReport } from './staffAdditionalReports';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -101,7 +102,8 @@ const FormContainer = styled.form`
 
 const FieldRow = styled.div`
   display: flex;
-  gap: 20px;
+  flex-direction: column;
+  gap: 15px;
   margin-bottom: 15px;
   
   @media (max-width: 768px) {
@@ -315,6 +317,7 @@ interface DisciplinaryRecord {
   description: string;
   action_taken: string;
   resolution_status: string;
+  document_attachment_path?: string | null;
 }
 
 interface DisciplinaryRecordFormData {
@@ -326,7 +329,7 @@ interface DisciplinaryRecordFormData {
 }
 
 export const StaffDisciplinaryRecords: React.FC = () => {
-  useNavigate();
+  const tools = useStaffRecordTools('02_admin_staff_6_disciplinary_records', 'disciplinary_id', '/admin/register/staff/disciplinary-records', 'Staff Disciplinary Records', 'staff-disciplinary-documents');
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
   const [formData, setFormData] = useState<DisciplinaryRecordFormData>({
     incident_date: '',
@@ -338,6 +341,7 @@ export const StaffDisciplinaryRecords: React.FC = () => {
 
   const [records, setRecords] = useState<DisciplinaryRecord[]>([]);
   const [loading, setLoading] = useState(false);
+  const [recordsLoadFailed, setRecordsLoadFailed] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [staffId, setStaffId] = useState<number | null>(null);
@@ -375,6 +379,7 @@ export const StaffDisciplinaryRecords: React.FC = () => {
 
   const loadRecords = async (staffId: number) => {
     setLoading(true);
+    setRecordsLoadFailed(true);
     try {
       const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
@@ -391,7 +396,9 @@ export const StaffDisciplinaryRecords: React.FC = () => {
         return;
       }
 
-      setRecords(data?.data || []);
+      if (!Array.isArray(data?.data)) throw new Error('Invalid disciplinary records response.');
+      setRecords(data.data);
+      setRecordsLoadFailed(false);
     } catch (error: any) {
       console.error('Error loading records:', error);
       setError('Failed to load disciplinary records');
@@ -406,6 +413,7 @@ export const StaffDisciplinaryRecords: React.FC = () => {
   };
 
   const handleAddNew = () => {
+    tools.reset();
     setFormData({
       incident_date: '',
       incident_type: '',
@@ -420,6 +428,7 @@ export const StaffDisciplinaryRecords: React.FC = () => {
   };
 
   const handleEdit = (record: DisciplinaryRecord) => {
+    tools.reset(record.document_attachment_path || null);
     setFormData({
       incident_date: record.incident_date || '',
       incident_type: record.incident_type || '',
@@ -434,6 +443,7 @@ export const StaffDisciplinaryRecords: React.FC = () => {
   };
 
   const handleCancel = () => {
+    tools.reset();
     setFormData({
       incident_date: '',
       incident_type: '',
@@ -465,41 +475,20 @@ export const StaffDisciplinaryRecords: React.FC = () => {
     setSuccess('');
 
     try {
-      const requestData = {
-        action: editingRecordId ? 'update' : 'create',
-        table: '02_admin_staff_6_disciplinary_records',
-        data: editingRecordId ? {
-          id: editingRecordId,
-          incident_date: formData.incident_date || null,
-          incident_type: formData.incident_type || null,
-          description: formData.description || null,
-          action_taken: formData.action_taken || null,
-          resolution_status: formData.resolution_status || null
-        } : {
-          staff_id: staffId,
-          incident_date: formData.incident_date || null,
-          incident_type: formData.incident_type || null,
-          description: formData.description || null,
-          action_taken: formData.action_taken || null,
-          resolution_status: formData.resolution_status || null
-        }
-      };
-
-      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-        method: 'POST',
-        body: requestData
+      const warning = await tools.save(staffId, editingRecordId, {
+        incident_date: formData.incident_date || null,
+        incident_type: formData.incident_type || null,
+        description: formData.description || null,
+        action_taken: formData.action_taken || null,
+        resolution_status: formData.resolution_status || null
       });
-
-      if (error) {
-        throw new Error(error.message || 'Failed to save disciplinary record');
-      }
-
-      setSuccess(editingRecordId ? 'Record updated successfully!' : 'Record added successfully!');
-      
-      // Clear form and reload list
+      const message = editingRecordId !== null ? 'Record updated successfully!' : 'Record added successfully!';
       handleCancel();
+      setSuccess(message);
+      if (warning) setError(warning);
       await loadRecords(staffId);
     } catch (error: any) {
+      console.error('Error saving disciplinary record:', error);
       setError(error.message || 'An error occurred while saving the record');
     } finally {
       setLoading(false);
@@ -516,25 +505,15 @@ export const StaffDisciplinaryRecords: React.FC = () => {
     setSuccess('');
 
     try {
-      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-        method: 'POST',
-        body: {
-          action: 'delete',
-          table: '02_admin_staff_6_disciplinary_records',
-          id: recordId
-        }
-      });
-
-      if (error) {
-        throw new Error(error.message || 'Failed to delete record');
-      }
-
+      if (!staffId) throw new Error('No staff member is selected.');
+      const record = records.find(item => item.disciplinary_id === recordId);
+      if (!record) throw new Error('The record could not be found.');
+      const warning = await tools.deleteRecord(staffId, recordId, record.document_attachment_path || null);
+      if (warning) setError(warning);
       setSuccess('Record deleted successfully!');
-      
-      if (staffId) {
-        await loadRecords(staffId);
-      }
+      await loadRecords(staffId);
     } catch (error: any) {
+      console.error('Error deleting disciplinary record:', error);
       setError(error.message || 'An error occurred while deleting the record');
     } finally {
       setLoading(false);
@@ -575,8 +554,8 @@ export const StaffDisciplinaryRecords: React.FC = () => {
         {staffInfoError && <ErrorMessage>{staffInfoError}</ErrorMessage>}
 
         <WarningBox>
-          <strong>Confidential Information:</strong> This information is sensitive and should be handled with care. 
-          Access is restricted to authorized personnel only.
+          <strong>Confidential Information:</strong> This information is sensitive and should be handled with care.
+          Disciplinary attachments require an administrator or system administrator role.
         </WarningBox>
         
         {!basicInfoCompleted && (
@@ -586,12 +565,16 @@ export const StaffDisciplinaryRecords: React.FC = () => {
         )}
         
         {error && <ErrorMessage>{error}</ErrorMessage>}
+        {tools.pdfError && <ErrorMessage role="alert">{tools.pdfError}</ErrorMessage>}
         {success && <SuccessMessage>{success}</SuccessMessage>}
-        
+
         {!showForm && (
-          <AddButton onClick={handleAddNew} disabled={!basicInfoCompleted || loading}>
-            Add New Disciplinary Record
-          </AddButton>
+          <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '10px' }}>
+            <AddButton onClick={handleAddNew} disabled={!basicInfoCompleted || loading || tools.printing}>Add New Disciplinary Record</AddButton>
+            <SubmitButton type="button" disabled={!staffInfo || loading || recordsLoadFailed || !records.length || tools.printing} onClick={() => {
+              if (staffInfo) { const report = disciplinaryReport(records); void tools.print(staffInfo, report.columns, report.rows); }
+            }}>{tools.printing ? 'Generating PDF...' : 'Print to PDF'}</SubmitButton>
+          </div>
         )}
 
         {showForm && (
@@ -600,6 +583,7 @@ export const StaffDisciplinaryRecords: React.FC = () => {
               {editingRecordId ? 'Edit Disciplinary Record' : 'Add New Disciplinary Record'}
             </h3>
             
+            <RecordFormLayout><RecordFields>
             <FieldRow>
               <FieldColumn>
                 <Label htmlFor="incident_date">Incident Date *</Label>
@@ -669,9 +653,10 @@ export const StaffDisciplinaryRecords: React.FC = () => {
                 />
               </FieldColumn>
             </FieldRow>
+            </RecordFields><StaffAttachmentPanel tools={tools} disabled={loading} /></RecordFormLayout>
 
             <div style={{ marginTop: '20px' }}>
-              <SubmitButton type="submit" disabled={loading}>
+              <SubmitButton type="submit" disabled={loading || tools.invalid}>
                 {loading ? 'Saving...' : editingRecordId ? 'Update Record' : 'Add Record'}
               </SubmitButton>
               <CancelButton type="button" onClick={handleCancel} disabled={loading}>
@@ -709,14 +694,14 @@ export const StaffDisciplinaryRecords: React.FC = () => {
                     <ActionButton 
                       $variant="edit" 
                       onClick={() => handleEdit(record)}
-                      disabled={loading}
+                      disabled={loading || tools.printing}
                     >
                       Edit
                     </ActionButton>
                     <ActionButton 
                       $variant="delete" 
                       onClick={() => handleDelete(record.disciplinary_id)}
-                      disabled={loading}
+                      disabled={loading || tools.printing}
                     >
                       Delete
                     </ActionButton>
@@ -727,7 +712,7 @@ export const StaffDisciplinaryRecords: React.FC = () => {
           </Table>
         )}
 
-        {!showForm && records.length === 0 && !loading && (
+        {!showForm && records.length === 0 && !loading && !recordsLoadFailed && (
           <EmptyState>
             No disciplinary records added yet. Click "Add New Disciplinary Record" to get started.
           </EmptyState>

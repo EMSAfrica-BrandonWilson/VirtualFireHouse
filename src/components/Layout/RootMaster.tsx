@@ -4,6 +4,7 @@ import { HeaderPane, HeaderContent, LogoSection, LogoImage, TitleSection, LoginS
 import { Clock } from '../UI/Clock';
 import { useAuth } from '../../contexts/AuthContext';
 import { useHeader } from '../../contexts/HeaderContext';
+import { getApplicationHeaderName, getApplicationHeaderSubtitle } from '../../utils/applicationHeader';
 import { useNavigate, useLocation } from 'react-router-dom';
 
 interface RootMasterProps {
@@ -174,21 +175,13 @@ export const RootMaster: React.FC<RootMasterProps> = ({ children }) => {
         <DynamicTitleSection $hasDynamicContent={hasDynamicContent}>
           {hasDynamicContent ? (
             <>
-              <DynamicTitle>
-                {headerState.departmentName && headerState.departmentName.trim().length > 0 
-                  ? headerState.departmentName 
-                  : 'Emergency Department'}
-              </DynamicTitle>
-              <DynamicSubtitle>
-                {headerState.departmentType && headerState.departmentType.trim().length > 0 
-                  ? headerState.departmentType 
-                  : 'Fire & Rescue Services'}
-              </DynamicSubtitle>
+              <DynamicTitle>{getApplicationHeaderName(headerState)}</DynamicTitle>
+              <DynamicSubtitle>{getApplicationHeaderSubtitle(headerState)}</DynamicSubtitle>
             </>
           ) : (
             <>
-              <DynamicTitle>Airport Rescue & FireFighting Services</DynamicTitle>
-              <StaticSubtitle>King Fahd International Airport</StaticSubtitle>
+              <DynamicTitle>{getApplicationHeaderName(headerState)}</DynamicTitle>
+              <StaticSubtitle>{getApplicationHeaderSubtitle(headerState)}</StaticSubtitle>
             </>
           )}
         </DynamicTitleSection>

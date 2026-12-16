@@ -9,6 +9,7 @@
 
 import jsPDF from 'jspdf';
 import { PDF_REPORT_CONFIG } from './pdfReportConfig';
+import { getActiveApplicationHeaderName, getActiveApplicationHeaderSubtitle } from './applicationHeader';
 
 export interface PDFReportData {
   departmentName: string;
@@ -137,8 +138,16 @@ export const addStandardizedHeader = ({ doc, data }: PDFHeaderOptions): void => 
   const centerX = pageWidth / 2;
   
   // 1. Department Name (18pt, bold, centered)
-  doc.setFontSize(PDF_REPORT_CONFIG.HEADER.DEPARTMENT_NAME.FONT_SIZE);
+  const nameFontSize = PDF_REPORT_CONFIG.HEADER.DEPARTMENT_NAME.FONT_SIZE;
+  doc.setFontSize(nameFontSize);
   doc.setFont('helvetica', PDF_REPORT_CONFIG.HEADER.DEPARTMENT_NAME.FONT_WEIGHT);
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const logoWidth = pageWidth < pageHeight
+    ? Math.min(PDF_REPORT_CONFIG.LOGO.WIDTH * 0.7, pageWidth * 0.18)
+    : PDF_REPORT_CONFIG.LOGO.WIDTH;
+  const availableWidth = Math.max(1, pageWidth - 2 * (14 + logoWidth + 3));
+  const nameWidth = doc.getTextWidth(departmentName);
+  if (nameWidth > availableWidth) doc.setFontSize(nameFontSize * availableWidth / nameWidth);
   doc.text(
     departmentName,
     centerX,
@@ -148,8 +157,11 @@ export const addStandardizedHeader = ({ doc, data }: PDFHeaderOptions): void => 
 
   // 2. Department Type (16pt, bold, centered) - optional
   if (departmentType) {
-    doc.setFontSize(PDF_REPORT_CONFIG.HEADER.DEPARTMENT_TYPE.FONT_SIZE);
+    const typeFontSize = PDF_REPORT_CONFIG.HEADER.DEPARTMENT_TYPE.FONT_SIZE;
+    doc.setFontSize(typeFontSize);
     doc.setFont('helvetica', PDF_REPORT_CONFIG.HEADER.DEPARTMENT_TYPE.FONT_WEIGHT);
+    const typeWidth = doc.getTextWidth(departmentType);
+    if (typeWidth > availableWidth) doc.setFontSize(typeFontSize * availableWidth / typeWidth);
     doc.text(
       departmentType,
       centerX,
@@ -375,16 +387,17 @@ export const setupVFHStandardPDF = ({
   data 
 }: VFHStandardPDFSetupOptions): VFHStandardPDFSetupResult => {
   // Set VFH A4 standard document properties
+  const departmentName = getActiveApplicationHeaderName();
   const docProperties = PDF_REPORT_CONFIG.UTILS.generateDocumentProperties(
-    data.departmentName, 
+    departmentName,
     data.reportTitle
   );
   doc.setProperties(docProperties);
-  
+
   // Standardize header defaults across all reports
   const effectiveData: PDFReportData = {
-    departmentName: data.departmentName || 'King Fahd International Airport',
-    departmentType: data.departmentType || 'Airport Rescue & Fire Fighting Services',
+    departmentName,
+    departmentType: getActiveApplicationHeaderSubtitle(),
     reportTitle: data.reportTitle,
     summaryText: data.summaryText,
     currentUser: data.currentUser,

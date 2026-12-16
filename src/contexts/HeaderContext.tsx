@@ -1,10 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useLayoutEffect, ReactNode } from 'react';
+import { setActiveApplicationHeaderName } from '../utils/applicationHeader';
+import type { ApplicationHeaderState } from '../utils/applicationHeader';
 
-interface HeaderState {
-  departmentName: string;
-  departmentType: string;
-  logoUrl: string;
-}
+type HeaderState = ApplicationHeaderState;
 
 interface HeaderContextType {
   headerState: HeaderState;
@@ -50,6 +48,10 @@ export const HeaderProvider: React.FC<HeaderProviderProps> = ({ children }) => {
     }
     return defaultHeaderState;
   });
+
+  useLayoutEffect(() => {
+    setActiveApplicationHeaderName(headerState);
+  }, [headerState]);
 
   // Additional effect to handle localStorage changes
   useEffect(() => {

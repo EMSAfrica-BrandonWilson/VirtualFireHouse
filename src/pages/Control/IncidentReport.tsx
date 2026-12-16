@@ -7,6 +7,7 @@ import 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFH_A4_P, applyFinalPageNumbers, createStandardizedFooter, addStandardizedHeader, addStandardizedLogo } from '../../utils/pdfReportHelper';
 import { getCompanyLogo } from '../../utils/companyLogo';
+import { getActiveApplicationHeaderName, getActiveApplicationHeaderSubtitle } from '../../utils/applicationHeader';
 import { formatDateTime } from '../../lib/utils';
 
 const MainContent = styled.main`
@@ -90,10 +91,12 @@ export const IncidentReport: React.FC = () => {
       } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       const logoBase64 = await getCompanyLogo();
       const summaryText = `Incident #: ${inc}`;
+      const departmentName = getActiveApplicationHeaderName();
+      const departmentType = getActiveApplicationHeaderSubtitle();
       const { doc, tableStartY, tableConfig } = setupVFH_A4_P({
         data: {
-          departmentName: 'King Fahd International Airport',
-          departmentType: 'Airport Rescue & Fire Fighting Services',
+          departmentName,
+          departmentType,
           reportTitle: `Incident Report: ${inc}`,
           summaryText,
           currentUser
@@ -1031,8 +1034,8 @@ export const IncidentReport: React.FC = () => {
              addStandardizedHeader({
                doc,
                data: {
-                departmentName: 'King Fahd International Airport',
-                departmentType: 'Airport Rescue & Fire Fighting Services',
+                departmentName,
+                departmentType,
                 reportTitle: `Incident Report: ${inc}`,
                 summaryText,
                 currentUser

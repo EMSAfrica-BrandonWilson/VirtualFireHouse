@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../../hooks/usePageImage';
-import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
 import { loadStaffHeadingInfo } from './loadStaffHeadingInfo';
+import { RecordFields, RecordFormLayout, StaffAttachmentPanel, useStaffRecordTools } from './StaffRecordTools';
+import { emergencyContactReport } from './staffAdditionalReports';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -101,7 +102,8 @@ const FormContainer = styled.form`
 
 const FieldRow = styled.div`
   display: flex;
-  gap: 20px;
+  flex-direction: column;
+  gap: 15px;
   margin-bottom: 15px;
   
   @media (max-width: 768px) {
@@ -294,6 +296,7 @@ interface EmergencyContact {
   relationship: string;
   phone_number: string;
   email: string;
+  document_attachment_path?: string | null;
 }
 
 interface EmergencyContactFormData {
@@ -304,7 +307,7 @@ interface EmergencyContactFormData {
 }
 
 export const StaffEmergencyContact: React.FC = () => {
-  useNavigate();
+  const tools = useStaffRecordTools('02_admin_staff_7_emergency_contacts', 'contact_id', '/admin/register/staff/emergency-contact', 'Staff Emergency Contacts');
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
   const [formData, setFormData] = useState<EmergencyContactFormData>({
     contact_name: '',
@@ -315,6 +318,7 @@ export const StaffEmergencyContact: React.FC = () => {
 
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [loading, setLoading] = useState(false);
+  const [recordsLoadFailed, setRecordsLoadFailed] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [staffId, setStaffId] = useState<number | null>(null);
@@ -352,6 +356,7 @@ export const StaffEmergencyContact: React.FC = () => {
 
   const loadContacts = async (staffId: number) => {
     setLoading(true);
+    setRecordsLoadFailed(true);
     try {
       const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
         method: 'POST',
@@ -368,7 +373,9 @@ export const StaffEmergencyContact: React.FC = () => {
         return;
       }
 
-      setContacts(data?.data || []);
+      if (!Array.isArray(data?.data)) throw new Error('Invalid emergency contacts response.');
+      setContacts(data.data);
+      setRecordsLoadFailed(false);
     } catch (error: any) {
       console.error('Error loading contacts:', error);
       setError('Failed to load emergency contacts');
@@ -383,6 +390,7 @@ export const StaffEmergencyContact: React.FC = () => {
   };
 
   const handleAddNew = () => {
+    tools.reset();
     setFormData({
       contact_name: '',
       relationship: '',
@@ -396,6 +404,7 @@ export const StaffEmergencyContact: React.FC = () => {
   };
 
   const handleEdit = (contact: EmergencyContact) => {
+    tools.reset(contact.document_attachment_path || null);
     setFormData({
       contact_name: contact.contact_name || '',
       relationship: contact.relationship || '',
@@ -409,6 +418,7 @@ export const StaffEmergencyContact: React.FC = () => {
   };
 
   const handleCancel = () => {
+    tools.reset();
     setFormData({
       contact_name: '',
       relationship: '',
@@ -439,39 +449,19 @@ export const StaffEmergencyContact: React.FC = () => {
     setSuccess('');
 
     try {
-      const requestData = {
-        action: editingContactId ? 'update' : 'create',
-        table: '02_admin_staff_7_emergency_contacts',
-        data: editingContactId ? {
-          id: editingContactId,
-          contact_name: formData.contact_name || null,
-          relationship: formData.relationship || null,
-          phone_number: formData.phone_number || null,
-          email: formData.email || null
-        } : {
-          staff_id: staffId,
-          contact_name: formData.contact_name || null,
-          relationship: formData.relationship || null,
-          phone_number: formData.phone_number || null,
-          email: formData.email || null
-        }
-      };
-
-      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-        method: 'POST',
-        body: requestData
+      const warning = await tools.save(staffId, editingContactId, {
+        contact_name: formData.contact_name || null,
+        relationship: formData.relationship || null,
+        phone_number: formData.phone_number || null,
+        email: formData.email || null
       });
-
-      if (error) {
-        throw new Error(error.message || 'Failed to save emergency contact');
-      }
-
-      setSuccess(editingContactId ? 'Contact updated successfully!' : 'Contact added successfully!');
-      
-      // Clear form and reload list
+      const message = editingContactId !== null ? 'Contact updated successfully!' : 'Contact added successfully!';
       handleCancel();
+      setSuccess(message);
+      if (warning) setError(warning);
       await loadContacts(staffId);
     } catch (error: any) {
+      console.error('Error saving emergency contact:', error);
       setError(error.message || 'An error occurred while saving the contact');
     } finally {
       setLoading(false);
@@ -488,25 +478,15 @@ export const StaffEmergencyContact: React.FC = () => {
     setSuccess('');
 
     try {
-      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-        method: 'POST',
-        body: {
-          action: 'delete',
-          table: '02_admin_staff_7_emergency_contacts',
-          id: contactId
-        }
-      });
-
-      if (error) {
-        throw new Error(error.message || 'Failed to delete contact');
-      }
-
+      if (!staffId) throw new Error('No staff member is selected.');
+      const record = contacts.find(item => item.contact_id === contactId);
+      if (!record) throw new Error('The contact could not be found.');
+      const warning = await tools.deleteRecord(staffId, contactId, record.document_attachment_path || null);
+      if (warning) setError(warning);
       setSuccess('Contact deleted successfully!');
-      
-      if (staffId) {
-        await loadContacts(staffId);
-      }
+      await loadContacts(staffId);
     } catch (error: any) {
+      console.error('Error deleting emergency contact:', error);
       setError(error.message || 'An error occurred while deleting the contact');
     } finally {
       setLoading(false);
@@ -553,12 +533,16 @@ export const StaffEmergencyContact: React.FC = () => {
         )}
         
         {error && <ErrorMessage>{error}</ErrorMessage>}
+        {tools.pdfError && <ErrorMessage role="alert">{tools.pdfError}</ErrorMessage>}
         {success && <SuccessMessage>{success}</SuccessMessage>}
-        
+
         {!showForm && (
-          <AddButton onClick={handleAddNew} disabled={!basicInfoCompleted || loading}>
-            Add New Emergency Contact
-          </AddButton>
+          <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'wrap', gap: '10px' }}>
+            <AddButton onClick={handleAddNew} disabled={!basicInfoCompleted || loading || tools.printing}>Add New Emergency Contact</AddButton>
+            <SubmitButton type="button" disabled={!staffInfo || loading || recordsLoadFailed || !contacts.length || tools.printing} onClick={() => {
+              if (staffInfo) { const report = emergencyContactReport(contacts); void tools.print(staffInfo, report.columns, report.rows); }
+            }}>{tools.printing ? 'Generating PDF...' : 'Print to PDF'}</SubmitButton>
+          </div>
         )}
 
         {showForm && (
@@ -567,6 +551,7 @@ export const StaffEmergencyContact: React.FC = () => {
               {editingContactId ? 'Edit Emergency Contact' : 'Add New Emergency Contact'}
             </h3>
             
+            <RecordFormLayout><RecordFields>
             <FieldRow>
               <FieldColumn>
                 <Label htmlFor="contact_name">Contact Name *</Label>
@@ -621,9 +606,10 @@ export const StaffEmergencyContact: React.FC = () => {
                 />
               </FieldColumn>
             </FieldRow>
+            </RecordFields><StaffAttachmentPanel tools={tools} disabled={loading} /></RecordFormLayout>
 
             <div style={{ marginTop: '20px' }}>
-              <SubmitButton type="submit" disabled={loading}>
+              <SubmitButton type="submit" disabled={loading || tools.invalid}>
                 {loading ? 'Saving...' : editingContactId ? 'Update Contact' : 'Add Contact'}
               </SubmitButton>
               <CancelButton type="button" onClick={handleCancel} disabled={loading}>
@@ -655,14 +641,14 @@ export const StaffEmergencyContact: React.FC = () => {
                     <ActionButton 
                       $variant="edit" 
                       onClick={() => handleEdit(contact)}
-                      disabled={loading}
+                      disabled={loading || tools.printing}
                     >
                       Edit
                     </ActionButton>
                     <ActionButton 
                       $variant="delete" 
                       onClick={() => handleDelete(contact.contact_id)}
-                      disabled={loading}
+                      disabled={loading || tools.printing}
                     >
                       Delete
                     </ActionButton>
@@ -673,7 +659,7 @@ export const StaffEmergencyContact: React.FC = () => {
           </Table>
         )}
 
-        {!showForm && contacts.length === 0 && !loading && (
+        {!showForm && contacts.length === 0 && !loading && !recordsLoadFailed && (
           <EmptyState>
             No emergency contacts added yet. Click "Add New Emergency Contact" to get started.
           </EmptyState>
