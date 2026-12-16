@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { usePageImage } from '../../../../hooks/usePageImage';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
+import { loadStaffHeadingInfo } from './loadStaffHeadingInfo';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -344,17 +345,19 @@ export const StaffDisciplinaryRecords: React.FC = () => {
   const [showForm, setShowForm] = useState(false);
   const [basicInfoCompleted, setBasicInfoCompleted] = useState(false);
   const [staffInfo, setStaffInfo] = useState<{ name: string; employeeNumber: string } | null>(null);
+  const [staffInfoError, setStaffInfoError] = useState('');
 
   useEffect(() => {
     const storedStaffId = sessionStorage.getItem('current_staff_id');
     const basicCompleted = sessionStorage.getItem('basic_info_completed') === 'true';
     
     setBasicInfoCompleted(basicCompleted);
-    
+
     if (!storedStaffId) {
+      if (basicCompleted) setStaffInfoError('No staff member is selected. Please select a staff member and try again.');
       return;
     }
-    
+
     const id = parseInt(storedStaffId);
     setStaffId(id);
     loadStaffInfo(id);
@@ -363,30 +366,10 @@ export const StaffDisciplinaryRecords: React.FC = () => {
 
   const loadStaffInfo = async (staffId: number) => {
     try {
-      const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-        method: 'POST',
-        body: {
-          action: 'read',
-          table: 'staff_basic_info',
-          staff_id: staffId
-        }
-      });
-
-      if (error) {
-        console.error('Error loading staff info:', error);
-        return;
-      }
-
-      if (data?.data) {
-        const basicInfo = data.data;
-        const fullName = `${basicInfo.first_name || ''} ${basicInfo.middle_name || ''} ${basicInfo.last_name || ''}`.replace(/\s+/g, ' ').trim();
-        setStaffInfo({
-          name: fullName || 'Unknown',
-          employeeNumber: basicInfo.employee_number || 'N/A'
-        });
-      }
-    } catch (error: any) {
+      setStaffInfo(await loadStaffHeadingInfo(staffId));
+    } catch (error) {
       console.error('Error loading staff info:', error);
+      setStaffInfoError('Unable to load staff information. Please check the selected staff member and try again.');
     }
   };
 
@@ -586,10 +569,11 @@ export const StaffDisciplinaryRecords: React.FC = () => {
       <FormSection>
         {staffInfo && (
           <FormHeading>
-            Disciplinary Records For: {staffInfo.name} ({staffInfo.employeeNumber})
+            {editingRecordId ? 'Edit Disciplinary Record' : 'Add New Disciplinary Record'} For: {staffInfo.name} {staffInfo.employeeNumber}
           </FormHeading>
         )}
-        
+        {staffInfoError && <ErrorMessage>{staffInfoError}</ErrorMessage>}
+
         <WarningBox>
           <strong>Confidential Information:</strong> This information is sensitive and should be handled with care. 
           Access is restricted to authorized personnel only.

@@ -4,6 +4,7 @@ import { usePageImage } from '../../../../hooks/usePageImage';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
 import { Country, State, City, IState, ICity } from 'country-state-city';
+import { formatStaffHeadingInfo } from './loadStaffHeadingInfo';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -318,9 +319,8 @@ interface AddressFormData {
 }
 
 interface StaffBasicInfo {
-  first_name: string;
-  last_name: string;
-  employee_number: string;
+  name: string;
+  employeeNumber: string;
 }
 
 export const StaffAddressInfo: React.FC = () => {
@@ -346,6 +346,7 @@ export const StaffAddressInfo: React.FC = () => {
   const [success, setSuccess] = useState('');
   const [staffId, setStaffId] = useState<number | null>(null);
   const [staffInfo, setStaffInfo] = useState<StaffBasicInfo | null>(null);
+  const [staffInfoError, setStaffInfoError] = useState('');
   const [isEditing, setIsEditing] = useState(false);
   const [basicInfoCompleted, setBasicInfoCompleted] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -362,24 +363,17 @@ export const StaffAddressInfo: React.FC = () => {
     try {
       const { data, error } = await supabase
         .from('02_admin_staff_1_registration')
-        .select('first_name, last_name, employee_number')
+        .select('first_name, middle_name, last_name, employee_number')
         .eq('staff_id', staffId)
         .single();
 
-      if (error) {
-        console.error('Error loading staff basic info:', error);
-        return;
-      }
+      if (error) throw error;
+      if (!data) throw new Error('Staff registration not found');
 
-      if (data) {
-        setStaffInfo({
-          first_name: (data as any).first_name || '',
-          last_name: (data as any).last_name || '',
-          employee_number: (data as any).employee_number || ''
-        });
-      }
-    } catch (error: any) {
+      setStaffInfo(formatStaffHeadingInfo(data));
+    } catch (error) {
       console.error('Error loading staff basic info:', error);
+      setStaffInfoError('Unable to load staff information. Please check the selected staff member and try again.');
     }
   };
   
@@ -472,11 +466,12 @@ export const StaffAddressInfo: React.FC = () => {
     const basicCompleted = sessionStorage.getItem('basic_info_completed') === 'true';
     
     setBasicInfoCompleted(basicCompleted);
-    
+
     if (!storedStaffId) {
+      if (basicCompleted) setStaffInfoError('No staff member is selected. Please select a staff member and try again.');
       return;
     }
-    
+
     setStaffId(parseInt(storedStaffId));
     loadStaffBasicInfo(parseInt(storedStaffId));
     loadExistingData(parseInt(storedStaffId));
@@ -656,10 +651,11 @@ export const StaffAddressInfo: React.FC = () => {
       <FormSection>
         {staffInfo && (
           <FormHeading>
-            Add Address Information For: {staffInfo.first_name} {staffInfo.last_name} {staffInfo.employee_number}
+            {isEditing ? 'Edit Address Information' : 'Add Address Information'} For: {staffInfo.name} {staffInfo.employeeNumber}
           </FormHeading>
         )}
-        
+        {staffInfoError && <ErrorMessage>{staffInfoError}</ErrorMessage>}
+
         {!basicInfoCompleted && (
           <WarningBox>
             <strong>⚠️ Notice:</strong> Please complete the Basic Information form first before entering data on this page.

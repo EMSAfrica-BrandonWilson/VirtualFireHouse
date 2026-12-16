@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { usePageImage } from '../../../../hooks/usePageImage';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
+import { formatStaffHeadingInfo } from './loadStaffHeadingInfo';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -418,6 +419,23 @@ interface DocumentRecord {
   updated_at: string;
 }
 
+const getFunctionErrorMessage = async (error: unknown, fallback: string): Promise<string> => {
+  if (typeof error === 'object' && error !== null && 'context' in error && error.context instanceof Response) {
+    try {
+      const payload = await error.context.clone().json() as {
+        error?: { message?: unknown };
+        message?: unknown;
+      };
+      if (typeof payload.error?.message === 'string') return payload.error.message;
+      if (typeof payload.message === 'string') return payload.message;
+    } catch (parseError) {
+      console.error('Failed to parse document Edge Function error response:', parseError);
+    }
+  }
+
+  return error instanceof Error ? error.message : fallback;
+};
+
 export const StaffDocumentExpiry: React.FC = () => {
   const navigate = useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
@@ -444,6 +462,7 @@ export const StaffDocumentExpiry: React.FC = () => {
   const [editingDocumentId, setEditingDocumentId] = useState<number | null>(null);
   const [basicInfoCompleted, setBasicInfoCompleted] = useState(false);
   const [staffInfo, setStaffInfo] = useState<{ name: string; employeeNumber: string } | null>(null);
+  const [staffInfoError, setStaffInfoError] = useState('');
   const [_staffInfoLoading, setStaffInfoLoading] = useState(true);
   const [documentRecords, setDocumentRecords] = useState<DocumentRecord[]>([]);
   const [loadingRecords, setLoadingRecords] = useState(false);
@@ -456,10 +475,11 @@ export const StaffDocumentExpiry: React.FC = () => {
     setBasicInfoCompleted(basicCompleted);
     
     if (!storedStaffId) {
+      if (basicCompleted) setStaffInfoError('No staff member is selected. Please select a staff member and try again.');
       setStaffInfoLoading(false);
       return;
     }
-    
+
     setStaffId(parseInt(storedStaffId));
     setEmployeeNumber(storedEmployeeNumber || '');
     loadStaffInfo(parseInt(storedStaffId));
@@ -478,19 +498,13 @@ export const StaffDocumentExpiry: React.FC = () => {
         }
       });
 
-      if (error) {
-        console.error('Error loading staff info:', error);
-        return;
-      }
+      if (error) throw error;
+      if (!data?.data) throw new Error('Staff registration not found');
 
-      if (data?.data) {
-        setStaffInfo({
-          name: `${data.data.first_name || ''} ${data.data.last_name || ''}`.trim(),
-          employeeNumber: data.data.employee_number || ''
-        });
-      }
-    } catch (error: any) {
+      setStaffInfo(formatStaffHeadingInfo(data.data));
+    } catch (error) {
       console.error('Error loading staff info:', error);
+      setStaffInfoError('Unable to load staff information. Please check the selected staff member and try again.');
     } finally {
       setStaffInfoLoading(false);
     }
@@ -599,18 +613,19 @@ export const StaffDocumentExpiry: React.FC = () => {
     setSuccess('');
 
     try {
-      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-        method: 'POST',
-        body: {
-          action: 'delete',
-          table: '02_admin_staff_3_permits',
-          id: documentId
-        }
-      });
-
-      if (error) {
-        throw new Error(error.message || 'Failed to delete document');
+      if (!staffId) {
+        throw new Error('Staff ID not found. Please select a staff member first.');
       }
+
+      const { data, error } = await supabase
+        .from('02_admin_staff_3_permits')
+        .delete()
+        .eq('document_id', documentId)
+        .eq('staff_id', staffId)
+        .select('document_id');
+
+      if (error) throw new Error(error.message || 'Failed to delete document');
+      if (!data?.length) throw new Error('The selected document could not be found for this staff member.');
 
       setSuccess(`${documentType} deleted successfully!`);
       // Reload the data to ensure we get fresh records with unique references
@@ -697,37 +712,47 @@ export const StaffDocumentExpiry: React.FC = () => {
     setSuccess('');
 
     try {
-      const requestData: any = {
-        action: isEditing ? 'update' : 'create',
-        table: '02_admin_staff_3_permits',
-        data: {
-          staff_id: staffId,
-          document_type: formData.documentType || null,
-          passport_number: formData.passportNumber || null,
-          passport_expiry_date: formData.passportExpiryDate || null,
-          visa_type: formData.visaType || null,
-          visa_expiry_date: formData.visaExpiryDate || null,
-          national_id_expiry_date: formData.nationalIdExpiryDate || null,
-          driving_license_type: formData.drivingLicenseType || null,
-          driving_license_expiry_date: formData.drivingLicenseExpiryDate || null,
-          security_access_permit_expiry_date: formData.securityAccessPermitExpiryDate || null,
-          aerodrome_driving_permit_expiry_date: formData.aerodromeDrivingPermitExpiryDate || null,
-          medical_fitness_expiry_date: formData.medicalFitnessExpiryDate || null
-        }
+      const documentData = {
+        document_type: formData.documentType || null,
+        passport_number: formData.passportNumber || null,
+        passport_expiry_date: formData.passportExpiryDate || null,
+        visa_type: formData.visaType || null,
+        visa_expiry_date: formData.visaExpiryDate || null,
+        national_id_expiry_date: formData.nationalIdExpiryDate || null,
+        driving_license_type: formData.drivingLicenseType || null,
+        driving_license_expiry_date: formData.drivingLicenseExpiryDate || null,
+        security_access_permit_expiry_date: formData.securityAccessPermitExpiryDate || null,
+        aerodrome_driving_permit_expiry_date: formData.aerodromeDrivingPermitExpiryDate || null,
+        medical_fitness_expiry_date: formData.medicalFitnessExpiryDate || null
       };
-      
-      // Add ID for update operation
-      if (isEditing && editingDocumentId) {
-        requestData.id = editingDocumentId;
-      }
 
-      const { data: _data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-        method: 'POST',
-        body: requestData
-      });
+      if (isEditing) {
+        if (!editingDocumentId) {
+          throw new Error('Document ID not found. Please select the document again.');
+        }
 
-      if (error) {
-        throw new Error(error.message || 'Failed to save document information');
+        const { data, error } = await supabase
+          .from('02_admin_staff_3_permits')
+          .update(documentData)
+          .eq('document_id', editingDocumentId)
+          .eq('staff_id', staffId)
+          .select('document_id');
+
+        if (error) throw new Error(error.message || 'Failed to update document information');
+        if (!data?.length) throw new Error('The selected document could not be found for this staff member.');
+      } else {
+        const { error } = await supabase.functions.invoke('staff-multi-form-crud', {
+          method: 'POST',
+          body: {
+            action: 'create',
+            table: '02_admin_staff_3_permits',
+            data: { staff_id: staffId, ...documentData }
+          }
+        });
+
+        if (error) {
+          throw new Error(await getFunctionErrorMessage(error, 'Failed to save document information'));
+        }
       }
 
       setSuccess(isEditing ? 'Document information updated successfully!' : 'Document information saved successfully!');
@@ -793,7 +818,8 @@ export const StaffDocumentExpiry: React.FC = () => {
             {isEditing ? `Edit Document: ${formData.documentType}` : 'Add New Document'} For: {staffInfo.name} {staffInfo.employeeNumber}
           </FormHeading>
         )}
-        
+        {staffInfoError && <ErrorMessage>{staffInfoError}</ErrorMessage>}
+
         {isEditing && (
           <AddButton onClick={handleCancelEdit} type="button">
             + Add New Document
