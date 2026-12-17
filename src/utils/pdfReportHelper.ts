@@ -22,11 +22,13 @@ export interface PDFReportData {
 export interface PDFLogoOptions {
   logoBase64: string;
   doc: jsPDF;
+  layout?: { width: number; rightMargin: number };
 }
 
 export interface PDFHeaderOptions {
   doc: jsPDF;
   data: PDFReportData;
+  renderReportTitle?: boolean;
 }
 
 export interface PDFFooterOptions {
@@ -35,6 +37,7 @@ export interface PDFFooterOptions {
   pageData: any;
   totalPages: number;
   renderPageNumber?: boolean;
+  inset?: { side: number; bottom: number };
 }
 
 /**
@@ -89,7 +92,7 @@ export const getRoleIndex = (name?: string): number => {
 /**
  * Add standardized logo to PDF
  */
-export const addStandardizedLogo = ({ logoBase64, doc }: PDFLogoOptions): void => {
+export const addStandardizedLogo = ({ logoBase64, doc, layout }: PDFLogoOptions): void => {
   try {
     const imageFormat = PDF_REPORT_CONFIG.UTILS.detectImageFormat(logoBase64);
     // Position logo near the right margin dynamically based on page width
@@ -105,10 +108,10 @@ export const addStandardizedLogo = ({ logoBase64, doc }: PDFLogoOptions): void =
     const scale = isPortrait ? 0.7 : 1.0;
     const maxPortraitWidth = isPortrait ? pageWidth * 0.18 : baseWidth; // cap width to ~18% of page
     const scaledWidthCandidate = baseWidth * scale;
-    const width = isPortrait ? Math.min(scaledWidthCandidate, maxPortraitWidth) : baseWidth;
+    const width = layout?.width ?? (isPortrait ? Math.min(scaledWidthCandidate, maxPortraitWidth) : baseWidth);
     const height = baseHeight * (width / baseWidth);
 
-    const rightMargin = 14; // consistent right margin
+    const rightMargin = layout?.rightMargin ?? 14; // consistent right margin
     const x = Math.max(0, pageWidth - rightMargin - width);
     // Raise the logo so its top aligns with the header's top text area
     // Use standardized logo Y from config for consistent alignment across orientations
@@ -130,7 +133,7 @@ export const addStandardizedLogo = ({ logoBase64, doc }: PDFLogoOptions): void =
 /**
  * Add standardized header to PDF according to VFH A4 specification
  */
-export const addStandardizedHeader = ({ doc, data }: PDFHeaderOptions): void => {
+export const addStandardizedHeader = ({ doc, data, renderReportTitle = true }: PDFHeaderOptions): void => {
   const { departmentName, departmentType, reportTitle } = data;
   // Compute dynamic center X based on current page width to support both
   // portrait and landscape orientations.
@@ -169,6 +172,8 @@ export const addStandardizedHeader = ({ doc, data }: PDFHeaderOptions): void => 
       { align: PDF_REPORT_CONFIG.HEADER.DEPARTMENT_TYPE.ALIGN }
     );
   }
+
+  if (!renderReportTitle) return;
 
   // 3. Report Title (14pt, normal, centered)
   doc.setFontSize(PDF_REPORT_CONFIG.HEADER.REPORT_TITLE.FONT_SIZE);
@@ -222,24 +227,25 @@ export const getTableStartY = (hasDepartmentType: boolean): number => {
 /**
  * Create standardized footer for PDF pages (VFH A4 Standard)
  */
-export const createStandardizedFooter = ({ doc, data, pageData, totalPages, renderPageNumber }: PDFFooterOptions): void => {
+export const createStandardizedFooter = ({ doc, data, pageData, totalPages, renderPageNumber, inset }: PDFFooterOptions): void => {
   const { summaryText, currentUser } = data;
-  
+
   const pageHeight = doc.internal.pageSize.height;
   const pageWidth = doc.internal.pageSize.width;
-  
-  const footerStartY = PDF_REPORT_CONFIG.UTILS.getFooterStartY(pageHeight);
+  const side = inset?.side ?? 0;
+  const textMargin = inset ? side + 3 : 14;
+  const footerStartY = PDF_REPORT_CONFIG.UTILS.getFooterStartY(pageHeight) - (inset?.bottom ?? 0);
   
   // Add separator line above footer
   const [sepR, sepG, sepB] = PDF_REPORT_CONFIG.FOOTER.SEPARATOR_COLOR;
   doc.setDrawColor(sepR, sepG, sepB);
   doc.setLineWidth(PDF_REPORT_CONFIG.FOOTER.SEPARATOR_LINE_WIDTH);
-  doc.line(14, footerStartY, pageWidth - 14, footerStartY);
-  
+  doc.line(textMargin, footerStartY, pageWidth - textMargin, footerStartY);
+
   // Add orange background to footer area
   const [bgR, bgG, bgB] = PDF_REPORT_CONFIG.FOOTER.BACKGROUND_COLOR;
   doc.setFillColor(bgR, bgG, bgB);
-  doc.rect(0, footerStartY, pageWidth, PDF_REPORT_CONFIG.FOOTER.HEIGHT, 'F');
+  doc.rect(side, footerStartY, pageWidth - 2 * side, PDF_REPORT_CONFIG.FOOTER.HEIGHT, 'F');
   
   // Set white text color for footer content
   const [txtR, txtG, txtB] = PDF_REPORT_CONFIG.FOOTER.TEXT_COLOR;
@@ -251,14 +257,14 @@ export const createStandardizedFooter = ({ doc, data, pageData, totalPages, rend
   // Summary text (left-aligned)
   doc.setFontSize(PDF_REPORT_CONFIG.FOOTER.TOP_ROW.SUMMARY_TEXT.FONT_SIZE);
   doc.setFont('helvetica', PDF_REPORT_CONFIG.FOOTER.TOP_ROW.SUMMARY_TEXT.FONT_WEIGHT);
-  doc.text(summaryText, PDF_REPORT_CONFIG.FOOTER.TOP_ROW.SUMMARY_TEXT.X, topRowY);
-  
+  doc.text(summaryText, textMargin, topRowY);
+
   // Uncontrolled notice (right-aligned)
   doc.setFontSize(PDF_REPORT_CONFIG.FOOTER.TOP_ROW.UNCONTROLLED_NOTICE.FONT_SIZE);
   doc.setFont('helvetica', PDF_REPORT_CONFIG.FOOTER.TOP_ROW.UNCONTROLLED_NOTICE.FONT_WEIGHT);
   doc.text(
     PDF_REPORT_CONFIG.FOOTER.TOP_ROW.UNCONTROLLED_NOTICE.TEXT,
-    pageWidth - 14,
+    pageWidth - textMargin,
     topRowY,
     { align: PDF_REPORT_CONFIG.FOOTER.TOP_ROW.UNCONTROLLED_NOTICE.ALIGN }
   );
@@ -273,7 +279,7 @@ export const createStandardizedFooter = ({ doc, data, pageData, totalPages, rend
   doc.setFont('helvetica', PDF_REPORT_CONFIG.FOOTER.BOTTOM_ROW.GENERATED_INFO.FONT_WEIGHT);
   doc.text(
     `Generated on: ${generatedDate} by: ${userName}`,
-    PDF_REPORT_CONFIG.FOOTER.BOTTOM_ROW.GENERATED_INFO.X,
+    textMargin,
     bottomRowY
   );
   
@@ -286,7 +292,7 @@ export const createStandardizedFooter = ({ doc, data, pageData, totalPages, rend
     doc.setFont('helvetica', PDF_REPORT_CONFIG.FOOTER.BOTTOM_ROW.PAGE_NUMBER.FONT_WEIGHT);
     doc.text(
       `Page ${pageData.pageNumber} of ${totalPages}`,
-      pageWidth - 14,
+      pageWidth - textMargin,
       bottomRowY,
       { align: PDF_REPORT_CONFIG.FOOTER.BOTTOM_ROW.PAGE_NUMBER.ALIGN }
     );
@@ -310,6 +316,9 @@ export interface VFHStandardPDFSetupOptions {
   doc: jsPDF;
   logoBase64?: string;
   data: PDFReportData;
+  footerInset?: { side: number; bottom: number };
+  renderReportTitle?: boolean;
+  logoLayout?: { width: number; rightMargin: number };
 }
 
 export interface VFHStandardPDFSetupResult {
@@ -353,7 +362,7 @@ export const cleanupTrailingBlankPages = (doc: jsPDF): void => {
  * Apply final page numbers after all content is generated.
  * Ensures "Page X of Y" uses the true total page count.
  */
-export const applyFinalPageNumbers = (doc: jsPDF, _data: PDFReportData): void => {
+export const applyFinalPageNumbers = (doc: jsPDF, _data: PDFReportData, inset?: { side: number; bottom: number }): void => {
   try {
     const totalPages = doc.getNumberOfPages();
     for (let p = 1; p <= totalPages; p++) {
@@ -361,7 +370,7 @@ export const applyFinalPageNumbers = (doc: jsPDF, _data: PDFReportData): void =>
 
       const pageWidth = (doc.internal.pageSize as any).width || (doc.internal.pageSize as any).getWidth?.();
       const pageHeight = (doc.internal.pageSize as any).height || (doc.internal.pageSize as any).getHeight?.();
-      const footerStartY = PDF_REPORT_CONFIG.UTILS.getFooterStartY(pageHeight);
+      const footerStartY = PDF_REPORT_CONFIG.UTILS.getFooterStartY(pageHeight) - (inset?.bottom ?? 0);
       const bottomRowY = footerStartY + PDF_REPORT_CONFIG.FOOTER.BOTTOM_ROW.Y_OFFSET;
 
       const [txtR, txtG, txtB] = PDF_REPORT_CONFIG.FOOTER.TEXT_COLOR;
@@ -370,7 +379,7 @@ export const applyFinalPageNumbers = (doc: jsPDF, _data: PDFReportData): void =>
       doc.setFont('helvetica', PDF_REPORT_CONFIG.FOOTER.BOTTOM_ROW.PAGE_NUMBER.FONT_WEIGHT);
       doc.text(
         `Page ${p} of ${totalPages}`,
-        pageWidth - 14,
+        pageWidth - (inset ? inset.side + 3 : 14),
         bottomRowY,
         { align: PDF_REPORT_CONFIG.FOOTER.BOTTOM_ROW.PAGE_NUMBER.ALIGN }
       );
@@ -384,7 +393,10 @@ export const applyFinalPageNumbers = (doc: jsPDF, _data: PDFReportData): void =>
 export const setupVFHStandardPDF = ({ 
   doc, 
   logoBase64, 
-  data 
+  data,
+  footerInset,
+  renderReportTitle,
+  logoLayout
 }: VFHStandardPDFSetupOptions): VFHStandardPDFSetupResult => {
   // Set VFH A4 standard document properties
   const departmentName = getActiveApplicationHeaderName();
@@ -405,12 +417,12 @@ export const setupVFHStandardPDF = ({
   
   // Add logo if provided
   if (logoBase64) {
-    addStandardizedLogo({ logoBase64, doc });
+    addStandardizedLogo({ logoBase64, doc, layout: logoLayout });
   }
-  
+
   // Add header
-  addStandardizedHeader({ doc, data: effectiveData });
-  
+  addStandardizedHeader({ doc, data: effectiveData, renderReportTitle });
+
   // Get table start position
   const tableStartY = getTableStartY(!!effectiveData.departmentType);
   
@@ -433,13 +445,13 @@ export const setupVFHStandardPDF = ({
         // Add header on each page (skip first page as it's already added)
         if (pageData.pageNumber > 1) {
           if (logoBase64) {
-            addStandardizedLogo({ logoBase64, doc });
+            addStandardizedLogo({ logoBase64, doc, layout: logoLayout });
           }
-          addStandardizedHeader({ doc, data: effectiveData });
+          addStandardizedHeader({ doc, data: effectiveData, renderReportTitle });
         }
         
         // Add footer on every page (skip page number; will add in a final pass)
-        createStandardizedFooter({ doc, data: effectiveData, pageData, totalPages, renderPageNumber: false });
+        createStandardizedFooter({ doc, data: effectiveData, pageData, totalPages, renderPageNumber: false, inset: footerInset });
       }
     },
     filename

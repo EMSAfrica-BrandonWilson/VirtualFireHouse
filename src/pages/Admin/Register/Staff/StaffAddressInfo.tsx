@@ -4,6 +4,9 @@ import { usePageImage } from '../../../../hooks/usePageImage';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../../lib/supabase';
 import { Country, State, City, IState, ICity } from 'country-state-city';
+import { useAuth } from '../../../../contexts/AuthContext';
+import { getPDFLogo } from '../../../../utils/companyLogo';
+import { createAddressInfoPdf, type AddressReportData } from './addressInfoPdf';
 import { formatStaffHeadingInfo } from './loadStaffHeadingInfo';
 
 const MainContent = styled.main`
@@ -300,23 +303,7 @@ const WarningBox = styled.div`
   color: #856404;
 `;
 
-interface AddressFormData {
-  // Current Address
-  currentCountry: string;
-  currentState: string;
-  currentCity: string;
-  currentSuburb: string;
-  currentPostalCode: string;
-  currentStreetAddress: string;
-  
-  // Permanent Address
-  permanentCountry: string;
-  permanentState: string;
-  permanentCity: string;
-  permanentSuburb: string;
-  permanentPostalCode: string;
-  permanentStreetAddress: string;
-}
+type AddressFormData = AddressReportData;
 
 interface StaffBasicInfo {
   name: string;
@@ -325,6 +312,7 @@ interface StaffBasicInfo {
 
 export const StaffAddressInfo: React.FC = () => {
   const navigate = useNavigate();
+  const { userProfile } = useAuth();
   const { imageUrl, loading: imageLoading } = usePageImage('staff', '/images/Staff.png');
   const [formData, setFormData] = useState<AddressFormData>({
     currentCountry: '',
@@ -350,6 +338,10 @@ export const StaffAddressInfo: React.FC = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [basicInfoCompleted, setBasicInfoCompleted] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [savedAddress, setSavedAddress] = useState<AddressFormData | null>(null);
+  const [printingPdf, setPrintingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState('');
+  const hasUnsavedChanges = savedAddress !== null && Object.keys(savedAddress).some(key => formData[key as keyof AddressFormData] !== savedAddress[key as keyof AddressFormData]);
   
   // Cascading dropdown states for Current Address
   const [currentStates, setCurrentStates] = useState<IState[]>([]);
@@ -437,7 +429,7 @@ export const StaffAddressInfo: React.FC = () => {
           handleCountryChange(addressData.permanent_country, 'permanent', addressData.permanent_state);
         }
 
-        setFormData({
+        const loadedAddress: AddressFormData = {
           currentCountry: addressData.current_country || '',
           currentState: addressData.current_state || '',
           currentCity: addressData.current_city || '',
@@ -450,7 +442,9 @@ export const StaffAddressInfo: React.FC = () => {
           permanentSuburb: addressData.permanent_suburb || '',
           permanentPostalCode: addressData.permanent_postal_code || '',
           permanentStreetAddress: addressData.permanent_street_address || ''
-        });
+        };
+        setFormData(loadedAddress);
+        setSavedAddress(loadedAddress);
 
         setIsEditing(true);
       }
@@ -574,6 +568,7 @@ export const StaffAddressInfo: React.FC = () => {
       }
 
       setSuccess(isEditing ? 'Address information updated successfully!' : 'Address information saved successfully!');
+      setSavedAddress(formData);
       setIsEditing(true);
       return true;
     } catch (error: any) {
@@ -597,6 +592,8 @@ export const StaffAddressInfo: React.FC = () => {
   const handleCancel = () => {
     setError('');
     setSuccess('');
+    setSavedAddress(null);
+    setPdfError('');
     setIsEditing(false);
     setBasicInfoCompleted(false);
     try { sessionStorage.setItem('basic_info_completed', 'false'); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
@@ -621,8 +618,28 @@ export const StaffAddressInfo: React.FC = () => {
     setFormKey(k => k + 1);
   };
 
+  const handlePrintPdf = async () => {
+    if (!staffInfo || !savedAddress || hasUnsavedChanges || loading || printingPdf) return;
+    setPrintingPdf(true);
+    setPdfError('');
+    try {
+      const logo = await getPDFLogo();
+      const doc = createAddressInfoPdf(savedAddress, staffInfo, logo, { profile: userProfile });
+      const pdfKey = `pdf_Staff_Address_Information_${Date.now()}`;
+      sessionStorage.setItem(pdfKey, doc.output('datauristring'));
+      sessionStorage.setItem('pdf_source_section', '/admin/register/staff/address-info');
+      sessionStorage.setItem('pdf_source_path', '/admin/register/staff/address-info');
+      navigate(`/pdf-viewer/${pdfKey}`);
+    } catch (error) {
+      console.error('Error generating staff address PDF:', error);
+      setPdfError('Unable to generate the address information PDF. Please try again.');
+    } finally {
+      setPrintingPdf(false);
+    }
+  };
+
   const countries = Country.getAllCountries().slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-  
+
   return (
     <MainContent aria-label="Main content">
       <Section aria-labelledby="staff-address-title">
@@ -664,8 +681,10 @@ export const StaffAddressInfo: React.FC = () => {
         
         {error && <ErrorMessage>{error}</ErrorMessage>}
         {success && <SuccessMessage>{success}</SuccessMessage>}
-        
+        {pdfError && <ErrorMessage role="alert">{pdfError}</ErrorMessage>}
+
         <FormContainer onSubmit={handleSubmit} key={formKey}>
+          <fieldset disabled={printingPdf} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <TwoColumnContainer>
             {/* Current Address Column */}
             <AddressColumn>
@@ -857,19 +876,24 @@ export const StaffAddressInfo: React.FC = () => {
               </FieldColumn>
             </AddressColumn>
           </TwoColumnContainer>
+          </fieldset>
 
           {/* Submit Buttons */}
-          <div style={{ marginTop: '0px', display: 'flex', gap: '15px' }}>
-            <SubmitButton type="submit" disabled={loading || !basicInfoCompleted}>
+          <div style={{ marginTop: '0px', display: 'flex', flexWrap: 'wrap', gap: '15px' }}>
+            <SubmitButton type="submit" disabled={loading || printingPdf || !basicInfoCompleted}>
               {loading ? 'Saving...' : isEditing ? 'Update Address Information' : 'Save Address Information'}
             </SubmitButton>
-            <SaveAndNextButton onClick={handleSaveAndNext} type="button" disabled={loading || !basicInfoCompleted}>
+            <SaveAndNextButton onClick={handleSaveAndNext} type="button" disabled={loading || printingPdf || !basicInfoCompleted}>
               {loading ? 'Saving...' : 'Save and Next'}
             </SaveAndNextButton>
-            <CancelButton type="button" onClick={handleCancel} disabled={loading || !basicInfoCompleted}>
+            <SubmitButton type="button" onClick={handlePrintPdf} disabled={loading || printingPdf || !staffInfo || !savedAddress || hasUnsavedChanges}>
+              {printingPdf ? 'Generating PDF...' : 'Print to PDF'}
+            </SubmitButton>
+            <CancelButton type="button" onClick={handleCancel} disabled={loading || printingPdf || !basicInfoCompleted}>
               Cancel Registration / Update
             </CancelButton>
           </div>
+          {hasUnsavedChanges && <p>Save your changes before printing the address information.</p>}
         </FormContainer>
       </FormSection>
       </MainContent>

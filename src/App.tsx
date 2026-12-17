@@ -122,6 +122,7 @@ const StaffAchievementRecords = lazy(() => import('./pages/Admin/Register/Staff/
 const StaffDisciplinaryRecords = lazy(() => import('./pages/Admin/Register/Staff/StaffDisciplinaryRecords').then(m => ({ default: m.StaffDisciplinaryRecords })));
 const StaffEmergencyContact = lazy(() => import('./pages/Admin/Register/Staff/StaffEmergencyContact').then(m => ({ default: m.StaffEmergencyContact })));
 const StaffEquipmentIssued = lazy(() => import('./pages/Admin/Register/Staff/StaffEquipmentIssued').then(m => ({ default: m.StaffEquipmentIssued })));
+const StaffPrintRecord = lazy(() => import('./pages/Admin/Register/Staff/StaffPrintRecord').then(m => ({ default: m.StaffPrintRecord })));
 const StaffReportBlueShift = lazy(() => import('./pages/Admin/Register/Staff/StaffReportBlueShift').then(m => ({ default: m.StaffReportBlueShift })));
 const StaffReportGreenShift = lazy(() => import('./pages/Admin/Register/Staff/StaffReportGreenShift').then(m => ({ default: m.StaffReportGreenShift })));
 const StaffReportRedShift = lazy(() => import('./pages/Admin/Register/Staff/StaffReportRedShift').then(m => ({ default: m.StaffReportRedShift })));
@@ -597,7 +598,10 @@ function App() {
               <Route path="/admin/register/staff/equipment-issued" element={
                 <MainMaster><ProtectedRoute><StaffEquipmentIssued /></ProtectedRoute></MainMaster>
               } />
-              
+              <Route path="/admin/register/staff/print-record" element={
+                <MainMaster><ProtectedRoute><StaffPrintRecord /></ProtectedRoute></MainMaster>
+              } />
+
               {/* NEW SHIFT REPORT ROUTES */}
               <Route path="/admin/register/staff/report-blue-shift" element={
                 <MainMaster><ProtectedRoute><StaffReportBlueShift /></ProtectedRoute></MainMaster>

@@ -195,6 +195,7 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
         { name: 'disciplinary-records', path: '/admin/register/staff/disciplinary-records', text: 'Disciplinary Records' },
         { name: 'emergency-contact', path: '/admin/register/staff/emergency-contact', text: 'Emergency Contact Info' },
         { name: 'equipment-issued', path: '/admin/register/staff/equipment-issued', text: 'Equipment Issued' },
+        { name: 'print-staff-record', path: '/admin/register/staff/print-record', text: 'Print Staff Record' },
         { name: 'report-blue', path: '/admin/register/staff/report-blue-shift', text: 'Report: Shift Distribution Lists' },
         { name: 'report-green', path: '/admin/register/staff/report-green-shift', text: 'Report: Green Shift' },
         { name: 'report-red', path: '/admin/register/staff/report-red-shift', text: 'Report: Red Shift' },

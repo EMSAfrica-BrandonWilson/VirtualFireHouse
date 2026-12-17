@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import pdfjs from 'pdfjs-dist/legacy/build/pdf.js';
 import { createDocumentRecordsPdf } from '../src/pages/Admin/Register/Staff/documentRecordsPdf.ts';
+import { createTrainingRecordsPdf } from '../src/pages/Admin/Register/Staff/trainingRecordsPdf.ts';
 import { getDocumentExpiryStatus } from '../src/pages/Admin/Register/Staff/documentTypeDetails.ts';
 
 const types = [
@@ -56,4 +57,46 @@ test('PDF includes all records and standardized headers and page numbers across 
     assert.ok(page.includes('Staff Document Records'));
     assert.ok(page.includes(`Page ${index + 1} of ${pages.length}`));
   });
+});
+
+test('staff report table and complete footer are inset on every portrait and landscape page', async () => {
+  const records = Array.from({ length: 100 }, (_, index) => ({ document_type: 'Certificate', document_number: `DOC-${index + 1}` }));
+  const training = Array.from({ length: 100 }, (_, index) => ({ course_name: `Course-${index + 1}` }));
+  const documents = [
+    createDocumentRecordsPdf(records.slice(0, 1), types, staff, '', { profile: null }),
+    createDocumentRecordsPdf(records, types, staff, '', { profile: null }),
+    createTrainingRecordsPdf(training, staff, '', { profile: null })
+  ];
+  const mm = 72 / 25.4;
+  for (const doc of documents) {
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(doc.output('arraybuffer')), useSystemFonts: true }).promise;
+    try {
+      for (let number = 1; number <= pdf.numPages; number++) {
+        const page = await pdf.getPage(number);
+        const items = (await page.getTextContent()).items.filter(item => item.str.trim());
+        for (const item of items) {
+          assert.ok(item.transform[4] >= 13 * mm, `Left margin on page ${number}: ${item.str}`);
+          assert.ok(item.transform[4] + item.width <= page.view[2] - 13 * mm, `Right margin on page ${number}: ${item.str}`);
+          assert.ok(item.transform[5] >= 29 * mm, `Bottom margin on page ${number}: ${item.str}`);
+          if (/^(DOC-|Course-)/.test(item.str)) {
+            assert.ok(item.transform[5] > 49 * mm, `Table overlaps footer on page ${number}: ${item.str}`);
+          }
+        }
+        const pageNumber = items.find(item => item.str === `Page ${number} of ${pdf.numPages}`);
+        assert.ok(pageNumber, `Missing page number on page ${number}`);
+        assert.ok(items.some(item => item.str.startsWith('Generated on:')), `Missing footer on page ${number}`);
+        const operators = await page.getOperatorList();
+        const footer = operators.argsArray.find((args, index) =>
+          operators.fnArray[index] === pdfjs.OPS.constructPath && args[0].length === 1 &&
+          args[0][0] === pdfjs.OPS.rectangle && Math.abs(args[1][3] + 24 * mm) < 0.1 &&
+          Math.abs(args[1][2] - (page.view[2] - 36 * mm)) < 0.1
+        );
+        assert.ok(footer, `Missing inset footer background on page ${number}`);
+        assert.ok(footer[1][0] >= 17.9 * mm);
+        assert.ok(footer[1][1] + footer[1][3] >= 24.9 * mm);
+      }
+    } finally {
+      await pdf.destroy();
+    }
+  }
 });

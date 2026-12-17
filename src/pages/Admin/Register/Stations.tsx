@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { supabase } from '../../../lib/supabase';
 import { isAdmin } from '../../../utils/adminCheck';
+import { areStationFieldsDisabled, isStationQuotaReached } from './stationQuota';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -131,6 +132,19 @@ const FormContainer = styled.form`
   flex-direction: column;
   gap: 15px;
   margin-top: 15px;
+`;
+
+const StationFields = styled.fieldset`
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  &:disabled input {
+    background: #f0f0f0;
+    color: #777;
+    cursor: not-allowed;
+  }
 `;
 
 const Label = styled.label`
@@ -355,9 +369,6 @@ interface DepartmentAllocationInfo {
   departmentId: number;
   departmentName: string;
   stationLimit: number;
-  currentStationCount: number;
-  remainingStationSlots: number;
-  canAddStation: boolean;
   staffLimit: number;
   currentStaffAllocated: number;
   availableStaff: number;
@@ -409,6 +420,9 @@ export const RegisterStations: React.FC = () => {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [stations, setStations] = useState<FireStation[]>([]);
   const [departmentAllocationInfo, setDepartmentAllocationInfo] = useState<DepartmentAllocationInfo | null>(null);
+  const [stationCount, setStationCount] = useState<{ departmentId: string; count: number } | null>(null);
+  const [quotaError, setQuotaError] = useState('');
+  const [stationsReady, setStationsReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [departmentsLoading, setDepartmentsLoading] = useState(false);
   const [_stationsLoading, setStationsLoading] = useState(false);
@@ -417,6 +431,7 @@ export const RegisterStations: React.FC = () => {
   const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({});
   const [isEditing, setIsEditing] = useState(false);
   const [editingStationId, setEditingStationId] = useState<number | null>(null);
+  const [originalDepartmentId, setOriginalDepartmentId] = useState<string | null>(null);
   const [_deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
   const [_isGeneratingPDF, _setIsGeneratingPDF] = useState(false);
   const [_currentUser, setCurrentUser] = useState<any>(null);
@@ -461,6 +476,7 @@ export const RegisterStations: React.FC = () => {
         const station = JSON.parse(raw) as FireStation;
         setIsEditing(true);
         setEditingStationId(station.id);
+        setOriginalDepartmentId(station.department_id?.toString() || null);
         setStationData({
           departmentId: station.department_id?.toString() || '',
           fireStationName: station.fire_station_name || '',
@@ -515,11 +531,9 @@ export const RegisterStations: React.FC = () => {
       const vehicleLimit = Number(dept.number_of_fire_vehicles || 0);
 
       const deptStations = stations.filter(s => s.department_id === deptId && (!excludeStationId || s.id.toString() !== excludeStationId));
-      const currentStationCount = deptStations.length;
       const currentStaffAllocated = deptStations.reduce((sum, s) => sum + Number(s.number_of_station_staff || 0), 0);
       const currentVehiclesAllocated = deptStations.reduce((sum, s) => sum + Number(s.number_of_station_vehicles || 0), 0);
 
-      const remainingStationSlots = Math.max(0, stationLimit - currentStationCount);
       const availableStaff = Math.max(0, staffLimit - currentStaffAllocated);
       const availableVehicles = Math.max(0, vehicleLimit - currentVehiclesAllocated);
 
@@ -527,9 +541,6 @@ export const RegisterStations: React.FC = () => {
         departmentId: deptId,
         departmentName: dept.dept_name,
         stationLimit,
-        currentStationCount,
-        remainingStationSlots,
-        canAddStation: currentStationCount < stationLimit,
         staffLimit,
         currentStaffAllocated,
         availableStaff,
@@ -547,20 +558,52 @@ export const RegisterStations: React.FC = () => {
   // Load department allocation info when department is selected
   useEffect(() => {
     if (stationData.departmentId) {
-      loadDepartmentAllocationInfo(stationData.departmentId);
+      loadDepartmentAllocationInfo(stationData.departmentId, isEditing && editingStationId !== null ? String(editingStationId) : undefined);
     } else {
       setDepartmentAllocationInfo(null);
     }
-  }, [stationData.departmentId, loadDepartmentAllocationInfo]);
+  }, [stationData.departmentId, isEditing, editingStationId, loadDepartmentAllocationInfo]);
 
   useEffect(() => {
-    if (isEditing && editingStationId && stationData.departmentId) {
-      loadDepartmentAllocationInfo(stationData.departmentId, String(editingStationId));
+    if (isEditing && editingStationId !== null && stationData.departmentId) {
       try { sessionStorage.removeItem('editing_station'); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
-  }, [isEditing, editingStationId, stationData.departmentId, loadDepartmentAllocationInfo]);
+  }, [isEditing, editingStationId, stationData.departmentId]);
+
+  useEffect(() => {
+    const departmentId = stationData.departmentId;
+    setStationCount(null);
+    setQuotaError('');
+    if (!departmentId || !stationsReady) return;
+    let cancelled = false;
+    const loadCount = async () => {
+      const { count, error } = await supabase.from('02_admin_register_fd3_stations')
+        .select('id', { count: 'exact', head: true }).eq('department_id', departmentId);
+      if (cancelled) return;
+      if (error || count === null) {
+        console.error('Error loading station quota:', error);
+        setQuotaError('Unable to check the department station quota. Please refresh the page and try again.');
+        return;
+      }
+      setStationCount({ departmentId, count });
+    };
+    void loadCount().catch(error => {
+      if (!cancelled) {
+        console.error('Error loading station quota:', error);
+        setQuotaError('Unable to check the department station quota. Please refresh the page and try again.');
+      }
+    });
+    return () => { cancelled = true; };
+  }, [stationData.departmentId, stations, stationsReady]);
+
+  const selectedDepartment = departments.find(dept => String(dept.id) === stationData.departmentId);
+  const quotaReady = !!selectedDepartment && stationCount?.departmentId === stationData.departmentId && stationsReady;
+  const quotaReached = quotaReady && isStationQuotaReached(Number(selectedDepartment.number_of_fire_stations || 0), stationCount.count, stationData.departmentId, isEditing ? originalDepartmentId : null);
+  const stationFieldsDisabled = areStationFieldsDisabled(quotaReady, quotaReached);
 
   const loadStations = async () => {
+    setStationsReady(false);
+    setStationCount(null);
     setStationsLoading(true);
     try {
       const { data, error } = await supabase
@@ -569,6 +612,7 @@ export const RegisterStations: React.FC = () => {
         .order('created_at', { ascending: false });
       if (error) throw error;
       setStations(data || []);
+      setStationsReady(true);
     } catch (error: any) {
       console.error('Error loading stations:', error);
       setError(error.message || 'Failed to load fire stations');
@@ -598,9 +642,10 @@ export const RegisterStations: React.FC = () => {
       return;
     }
 
-    // Check if department can add more stations (only for new stations, not edits)
-    if (!isEditing && departmentAllocationInfo && !departmentAllocationInfo.canAddStation) {
-      setError('Number of Fire Station limit reached. If you need to add more, then you have to update the indicated number of fire stations in the \'Fire Department Register\' form.');
+    if (!quotaReady || quotaReached) {
+      setError(quotaReached
+        ? 'The department has reached its fire station limit. Update the quota in the Fire Department Register before adding another station.'
+        : 'The department station quota could not be verified. Please refresh the page and try again.');
       return;
     }
 
@@ -609,6 +654,13 @@ export const RegisterStations: React.FC = () => {
     setSuccess('');
 
     try {
+      const { count, error: countError } = await supabase.from('02_admin_register_fd3_stations')
+        .select('id', { count: 'exact', head: true }).eq('department_id', stationData.departmentId);
+      if (countError || count === null) throw new Error('Unable to check the department station quota. Please try again.');
+      setStationCount({ departmentId: stationData.departmentId, count });
+      if (isStationQuotaReached(Number(selectedDepartment.number_of_fire_stations || 0), count, stationData.departmentId, isEditing ? originalDepartmentId : null)) {
+        throw new Error('The department has reached its fire station limit. Update the quota in the Fire Department Register before adding another station.');
+      }
       if (isEditing && editingStationId) {
         const payload: any = {
           department_id: parseInt(stationData.departmentId),
@@ -660,6 +712,7 @@ export const RegisterStations: React.FC = () => {
           setSuccess(successMessage + menuItemMessage);
           setIsEditing(false);
           setEditingStationId(null);
+          setOriginalDepartmentId(null);
         } else {
           throw new Error('Update failed');
         }
@@ -694,7 +747,6 @@ export const RegisterStations: React.FC = () => {
       }
 
       // Reset file input only, keep department selection
-      const currentDepartmentId = stationData.departmentId;
       setStationData(prev => ({
         ...prev,
         fireStationName: '',
@@ -718,9 +770,6 @@ export const RegisterStations: React.FC = () => {
       
       // Refresh stations list and department info
       await loadStations();
-      if (currentDepartmentId) {
-        await loadDepartmentAllocationInfo(currentDepartmentId);
-      }
     } catch (error: any) {
       setError(error.message || 'An error occurred during registration');
     } finally {
@@ -841,7 +890,8 @@ export const RegisterStations: React.FC = () => {
     setDepartmentAllocationInfo(null);
     setIsEditing(false);
     setEditingStationId(null);
-    
+    setOriginalDepartmentId(null);
+
     // Reset file input
     const fileInput = document.getElementById('stationPicture') as HTMLInputElement;
     if (fileInput) fileInput.value = '';
@@ -861,10 +911,6 @@ export const RegisterStations: React.FC = () => {
       {
         setSuccess('Fire station deleted successfully!');
         await loadStations();
-        // Refresh department info if we have a selected department
-        if (stationData.departmentId) {
-          await loadDepartmentAllocationInfo(stationData.departmentId);
-        }
       }
     } catch (error: any) {
       setError(error.message || 'Failed to delete fire station');
@@ -919,11 +965,11 @@ export const RegisterStations: React.FC = () => {
             </SubTitle>
             <div>
               {isEditing && (
-                <CancelButton onClick={cancelEdit} type="button">
+                <CancelButton onClick={cancelEdit} type="button" disabled={loading}>
                   Cancel Edit
                 </CancelButton>
               )}
-              <RefreshButton onClick={handleRefresh} type="button">
+              <RefreshButton onClick={handleRefresh} type="button" disabled={loading}>
                 Refresh Form
               </RefreshButton>
             </div>
@@ -932,12 +978,12 @@ export const RegisterStations: React.FC = () => {
           {error && <ErrorMessage>{error}</ErrorMessage>}
           {success && <SuccessMessage>{success}</SuccessMessage>}
           
-          {departmentAllocationInfo && (
+          {departmentAllocationInfo && quotaReady && departmentAllocationInfo.departmentId.toString() === stationData.departmentId && (
             <InfoMessage>
               Department: <strong>{departmentAllocationInfo.departmentName}</strong><br/>
               Stations - Limit: <strong>{departmentAllocationInfo.stationLimit}</strong> | 
-              Current: <strong>{departmentAllocationInfo.currentStationCount}</strong> | 
-              Remaining: <strong>{departmentAllocationInfo.remainingStationSlots}</strong><br/>
+              Current: <strong>{stationCount.count}</strong> |
+              Remaining: <strong>{Math.max(0, departmentAllocationInfo.stationLimit - stationCount.count)}</strong><br/>
               Staff - Limit: <strong>{departmentAllocationInfo.staffLimit}</strong> | 
               Allocated: <strong>{departmentAllocationInfo.currentStaffAllocated}</strong> | 
               Available: <strong>{departmentAllocationInfo.availableStaff}</strong><br/>
@@ -946,7 +992,10 @@ export const RegisterStations: React.FC = () => {
               Available: <strong>{departmentAllocationInfo.availableVehicles}</strong>
             </InfoMessage>
           )}
-          
+          {quotaReached && <ErrorMessage role="status">This department has reached its fire station limit. Update the quota in the Fire Department Register to add another station, or select a different department.</ErrorMessage>}
+          {quotaError && <ErrorMessage role="alert">{quotaError}</ErrorMessage>}
+          {stationData.departmentId && stationsReady && !quotaReady && !quotaError && <InfoMessage role="status">Checking department station quota...</InfoMessage>}
+
           <FormContainer onSubmit={handleSubmit}>
             {/* Department Selection */}
             <FieldRow>
@@ -959,7 +1008,7 @@ export const RegisterStations: React.FC = () => {
                   onChange={handleInputChange}
                   required
                   $hasError={fieldErrors.departmentId}
-                  disabled={departmentsLoading}
+                  disabled={departmentsLoading || loading}
                 >
                   <option value="">{departmentsLoading ? 'Loading departments...' : 'Select a department'}</option>
                   {departments.map(dept => (
@@ -971,6 +1020,7 @@ export const RegisterStations: React.FC = () => {
               </FieldColumn>
             </FieldRow>
 
+            <StationFields disabled={stationFieldsDisabled || loading}>
             {/* Station Basic Information */}
             <ThreeColumnRow>
               <FieldColumn>
@@ -1156,11 +1206,12 @@ export const RegisterStations: React.FC = () => {
                 />
               </FieldColumn>
             </FieldRow>
-            
+            </StationFields>
+
             <div style={{ marginTop: '20px' }}>
               <SubmitButton 
                 type="submit" 
-                disabled={loading || (!isEditing && departmentAllocationInfo && !departmentAllocationInfo.canAddStation)}
+                disabled={loading || stationFieldsDisabled}
               >
                 {loading ? (isEditing ? 'Updating...' : 'Registering...') : (isEditing ? 'Update Fire Station' : 'Register Fire Station')}
               </SubmitButton>
