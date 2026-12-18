@@ -1085,19 +1085,7 @@ export const LeaveStatistics: React.FC = () => {
   // Chart refresh functionality
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
-  // Auto-refresh every 5 minutes when in enhanced mode
-  useEffect(() => {
-    if (viewMode === 'enhanced') {
-      const interval = setInterval(() => {
-        loadEnhancedChartData();
-        setLastRefresh(new Date());
-      }, 5 * 60 * 1000); // 5 minutes
-
-      return () => clearInterval(interval);
-    }
-  }, [viewMode]);
-
-  const loadDepartments = async () => {
+  const loadDepartments = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('departments')
@@ -1105,115 +1093,86 @@ export const LeaveStatistics: React.FC = () => {
         .order('name');
 
       if (error) {
-        // Fallback to mock departments
-        const mockDepartments: Department[] = [
+        setDepartments([
           { id: '1', name: 'Operations', totalStaff: 45 },
           { id: '2', name: 'Administration', totalStaff: 12 },
           { id: '3', name: 'Maintenance', totalStaff: 8 },
           { id: '4', name: 'Training', totalStaff: 6 },
-        ];
-        setDepartments(mockDepartments);
+        ]);
       } else {
         setDepartments(data || []);
       }
     } catch (error) {
       console.error('Error fetching departments:', error);
-      // Fallback to mock departments
-      const mockDepartments: Department[] = [
+      setDepartments([
         { id: '1', name: 'Operations', totalStaff: 45 },
         { id: '2', name: 'Administration', totalStaff: 12 },
         { id: '3', name: 'Maintenance', totalStaff: 8 },
         { id: '4', name: 'Training', totalStaff: 6 },
-      ];
-      setDepartments(mockDepartments);
+      ]);
     }
-  };
-
-  const fetchDepartments = loadDepartments;
+  }, []);
 
   const loadStatistics = useCallback(async () => {
     try {
+      setChartError(null);
+      setChartLoading(true);
       setLoading(true);
-      
-      // For now, use mock data - in production this would fetch from Supabase
+
       const mockLeaveData = await fetchEnhancedLeaveData();
-      
-      // Filter data based on selected filters
       let filteredData = mockLeaveData;
-      
-      if (selectedDepartment) {
-        filteredData = filteredData.filter(leave => 
-          leave.department.toLowerCase().includes(selectedDepartment.toLowerCase())
-        );
+
+      const selectedDepartmentName = departments.find(department => department.id === selectedDepartment)?.name;
+      if (selectedDepartmentName) {
+        filteredData = filteredData.filter(leave => leave.department === selectedDepartmentName);
       }
-      
+
       if (selectedYear) {
-        filteredData = filteredData.filter(leave => 
+        filteredData = filteredData.filter(leave =>
           new Date(leave.startDate).getFullYear().toString() === selectedYear
         );
       }
-      
+
       if (selectedMonth) {
         const month = parseInt(selectedMonth) - 1;
-        filteredData = filteredData.filter(leave => 
+        filteredData = filteredData.filter(leave =>
           new Date(leave.startDate).getMonth() === month
         );
       }
-      
-      // Calculate statistics from filtered data
-      const calculatedStats = calculateEnhancedStatistics(filteredData);
-      setStatistics(calculatedStats);
-      
+
+      setLeaveData(filteredData);
+      setStatistics(calculateEnhancedStatistics(filteredData));
     } catch (error) {
       console.error('Error loading statistics:', error);
+      setChartError('Failed to load chart data. Please try again.');
     } finally {
       setLoading(false);
-    }
-  }, [selectedDepartment, selectedMonth, selectedYear]);
-
-  // Load data on component mount and when filters change
-  useEffect(() => {
-    fetchDepartments();
-    loadStatistics();
-    
-    if (viewMode !== 'basic') {
-      loadEnhancedChartData();
-    }
-  }, [selectedDepartment, selectedYear, selectedMonth, viewMode, fetchDepartments, loadStatistics]);
-
-  const loadEnhancedChartData = async () => {
-    try {
-      setChartLoading(true);
-      setChartError(null);
-      const data = await fetchEnhancedLeaveData();
-      const enhancedStats = calculateEnhancedStatistics(data);
-      
-      setLeaveData(data);
-      setStatistics(prevStats => {
-        if (!prevStats) return enhancedStats;
-        return {
-          ...enhancedStats,
-          // Keep the filtered data count
-          totalLeaves: prevStats.totalLeaves,
-          approvedLeaves: prevStats.approvedLeaves,
-          pendingLeaves: prevStats.pendingLeaves,
-          rejectedLeaves: prevStats.rejectedLeaves,
-        };
-      });
-    } catch (err) {
-      setChartError('Failed to load chart data. Please try again.');
-      console.error('Error loading enhanced chart data:', err);
-    } finally {
       setChartLoading(false);
     }
-  };
+  }, [departments, selectedDepartment, selectedMonth, selectedYear]);
+
+  useEffect(() => {
+    void loadDepartments();
+  }, [loadDepartments]);
+
+  useEffect(() => {
+    void loadStatistics();
+  }, [loadStatistics]);
+
+  useEffect(() => {
+    if (viewMode !== 'enhanced') return;
+
+    const interval = window.setInterval(() => {
+      void loadStatistics();
+      setLastRefresh(new Date());
+    }, 5 * 60 * 1000);
+
+    return () => window.clearInterval(interval);
+  }, [loadStatistics, viewMode]);
 
   const handleRefresh = () => {
     setLastRefresh(new Date());
-    if (viewMode !== 'basic') {
-      loadEnhancedChartData();
-    }
-    loadStatistics();
+    void loadStatistics();
   };
 
   // Prepare standard DACO logo with page image fallback
@@ -1678,7 +1637,7 @@ export const LeaveStatistics: React.FC = () => {
         <ErrorMessage>
           {chartError}
           <div style={{ marginTop: '15px' }}>
-            <Button onClick={loadEnhancedChartData} disabled={chartLoading}>
+            <Button onClick={handleRefresh} disabled={chartLoading}>
               🔄 Retry Loading
             </Button>
           </div>

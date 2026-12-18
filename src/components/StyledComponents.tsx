@@ -24,14 +24,14 @@ export const AuthFlexRow = styled.div`
 `;
 
 // Form containers
-export const AuthFormContainer = styled.div`
-  background: white;
-  border: 2px solid #4682B4;
-  border-radius: 8px;
-  padding: 40px;
+export const AuthFormContainer = styled.div.attrs({ className: 'form-design' })`
+  background: #F8F9FC;
+  border: 1px solid #C9D7E5;
+  border-radius: 4px;
+  padding: 20px;
   width: 800px;
   max-width: 90%;
-  box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
   margin: 0 auto;
 `;
 
@@ -109,22 +109,23 @@ export const FormLabel = styled.label`
 
 export const FormInput = styled.input`
   width: 100%;
-  padding: 12px;
-  border: 2px solid #E1E1E1;
-  border-radius: 4px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #9CB8CF;
+  border-radius: 3px;
   font-family: 'Segoe UI Variable Display', 'Poppins', Arial, sans-serif;
   font-size: 14px;
   box-sizing: border-box;
-  transition: border-color 0.3s ease;
-  
+  transition: border-color 0.2s ease;
+
   &:focus {
     outline: none;
-    border-color: #FF9900;
-    box-shadow: 0 0 6px rgba(255, 153, 0, 0.3);
+    border-color: #1177BB;
+    box-shadow: 0 0 0 2px rgba(17, 119, 187, 0.16);
   }
 
   &:disabled {
-    background-color: #f5f5f5;
+    background-color: #f1f3f5;
     color: #666;
   }
 `;

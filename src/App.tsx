@@ -8,6 +8,7 @@ import { RootMaster } from './components/Layout/RootMaster';
 import { MainMaster } from './components/Layout/MainMaster';
 import { DevExpressGlobalStyles } from './components/DevExpressStyles';
 import { GlobalButtonStyles } from './components/GlobalButtonStyles';
+import { FormGlobalStyles } from './components/forms/FormDesignSystem';
 import { Home } from './pages/Home';
 import { Vision } from './pages/Vision';
 import { Mission } from './pages/Mission';
@@ -172,6 +173,7 @@ function App() {
     <>
       <DevExpressGlobalStyles />
       <GlobalButtonStyles />
+      <FormGlobalStyles />
       <DevBanner />
       <UIProvider>
         <HeaderProvider>

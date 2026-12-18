@@ -4,25 +4,25 @@ import styled, { createGlobalStyle } from 'styled-components';
 export const GlobalButtonStyles = createGlobalStyle`
   /* Site-wide button styling to match horizontal menubar */
   button:not(.custom-styled):not(.dx-button):not(.no-global-styles) {
-    background: #4682B4 !important;
+    background: #1177BB !important;
     color: white !important;
-    border: 1px solid #36678F !important;
+    border: 1px solid #1177BB !important;
     padding: 8px 16px !important;
-    font-family: Verdana, Arial, sans-serif !important;
-    font-size: 11px !important;
+    font-family: 'Segoe UI Variable Display', 'Poppins', Arial, sans-serif !important;
+    font-size: 14px !important;
     font-weight: bold !important;
     cursor: pointer !important;
-    border-radius: 0 !important;
+    border-radius: 3px !important;
     transition: all 0.2s ease !important;
-    
+
     &:hover {
-      background: #5A9BCE !important;
+      background: #0D659F !important;
       color: white !important;
       box-shadow: 0 2px 4px rgba(0,0,0,0.2) !important;
     }
     
     &:active {
-      background: #36678F !important;
+      background: #0A5688 !important;
       color: white !important;
     }
     

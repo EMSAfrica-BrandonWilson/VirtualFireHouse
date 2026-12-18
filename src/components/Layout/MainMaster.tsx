@@ -268,7 +268,7 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
       return [
         { name: 'daily-occurrence-book-main', path: '/control/daily-occurrence-book', text: 'Daily Occurrence Book' },
         { name: 'edob-entry-form', path: '/control/daily-occurrence-book/entry-form', text: 'eDOB Entry Form' },
-        { name: 'edob-emergency-reports', path: '/control/daily-occurrence-book/emergency-reports', text: 'eDOB Reports: Emergencies' },
+        { name: 'edob-emergency-reports', path: '/control/daily-occurrence-book/emergency-reports', text: 'eDOB Reports' },
         { name: 'edob-report-recipients', path: '/control/daily-occurrence-book/report-recipients', text: 'eDOB Report Recipients' },
       ];
     }
@@ -277,9 +277,9 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
     if (currentPath.startsWith('/control/daily-duty-rostering')) {
       return [
         { name: 'daily-duty-rostering-main', path: '/control/daily-duty-rostering', text: 'Daily Duty Rostering' },
-        { name: 'vehicle-station-assignment', path: '/control/daily-duty-rostering/vehicle-station-assignment', text: 'Vehicles: Station Assignment' },
-        { name: 'vehicles-in-service', path: '/control/daily-duty-rostering/vehicles-in-service', text: 'Vehicles: In Service' },
-        { name: 'vehicles-out-of-service', path: '/control/daily-duty-rostering/vehicles-out-of-service', text: 'Vehicles: Out of Service' },
+        { name: 'vehicle-station-assignment', path: '/control/daily-duty-rostering/vehicle-station-assignment', text: 'Vehicle Station Assignment' },
+        { name: 'vehicles-in-service', path: '/control/daily-duty-rostering/vehicles-in-service', text: 'Vehicles in Service' },
+        { name: 'vehicles-out-of-service', path: '/control/daily-duty-rostering/vehicles-out-of-service', text: 'Vehicles out of Service' },
         { name: 'duty-roster-capturing', path: '/control/daily-duty-rostering/capturing', text: 'Duty Roster Capturing' },
         { name: 'duty-roster-reports', path: '/control/daily-duty-rostering/reports', text: 'Duty Roster Reports' },
       ];

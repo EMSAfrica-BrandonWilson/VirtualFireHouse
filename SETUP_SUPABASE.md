@@ -34,3 +34,7 @@ If the application reports `Could not find the table 'public.visitor_statistics'
 3. Wait briefly for the API schema cache to reload, then refresh the application.
 
 The migration creates the table and policies and requests a PostgREST schema-cache reload. Applying the migration to a different Supabase project will not resolve the error.
+
+## Duty Roster Assignments
+
+The shared duty roster assignment list requires `supabase/migrations/202612180003_create_duty_roster_assignments.sql` to be applied to the Supabase project configured in `.env`. Apply it through the project's migration workflow or run it in the project's SQL Editor, then refresh the application after the API schema cache reloads. Authenticated users can read and manage all assignments.

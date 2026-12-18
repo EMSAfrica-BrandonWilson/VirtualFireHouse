@@ -6,6 +6,16 @@ import { useHeader } from '../../../contexts/HeaderContext';
 import { DepartmentTypeModal } from '../../../components/UI/DepartmentTypeModal';
 import { CountryModal } from '../../../components/UI/CountryModal';
 import { OperationalStatusModal } from '../../../components/UI/OperationalStatusModal';
+import {
+  FormButton,
+  FormGrid,
+  FormInput,
+  FormLabel,
+  FormPanel,
+  FormSectionTitle,
+  FormSelect,
+  FormTextarea
+} from '../../../components/forms/FormDesignSystem';
 
 // Local persistence key for departments directory
 const LOCAL_STORAGE_DEPARTMENTS_KEY = 'vfh_departments';
@@ -61,12 +71,7 @@ const Title = styled.h1`
   margin-bottom: 10px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+const SubTitle = FormSectionTitle;
 
 const Divider = styled.hr`
   width: 100%;
@@ -91,28 +96,13 @@ const HeaderImage = styled.img`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const FormSection = styled.div`
-  margin-bottom: 3rem;
-  padding: 20px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  background-color: #fafafa;
-`;
+const FormSection = FormPanel;
 
-// Three-column layout for form fields
-const ThreeColumnRow = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 20px;
+const ThreeColumnRow = styled(FormGrid).attrs({ $columns: 3 })`
   margin-bottom: 15px;
-  
+
   @media (max-width: 1024px) {
-    grid-template-columns: 1fr 1fr;
-  }
-  
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-    gap: 15px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 `;
 
@@ -129,159 +119,51 @@ const FormContainer = styled.form`
   margin-top: 15px;
 `;
 
-const Label = styled.label`
-  font-weight: 600;
-  color: #1177BB;
-  font-size: 14px;
-  margin-bottom: 5px;
-`;
+const Label = FormLabel;
+const OptionsLink = FormButton;
 
-const OptionsLink = styled.button<{ $color?: string }>`
-  padding: 10px 12px;
-  background: ${props => props.$color || '#1177BB'};
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  white-space: nowrap;
-  min-width: 80px;
-  
-  &:hover {
-    background: ${props => props.$color ? props.$color + 'dd' : '#0f5c99'};
-    transform: translateY(-1px);
-  }
-  
-  &:active {
-    transform: translateY(0);
-  }
+const Input = styled(FormInput)<{ $hasError?: boolean }>`
+  border-color: ${props => props.$hasError ? '#e74c3c' : '#9CB8CF'};
 
-  &:disabled {
-    background: #cccccc;
-    cursor: not-allowed;
-  }
-`;
-
-
-
-const Input = styled.input<{ $hasError?: boolean }>`
-  padding: 10px 12px;
-  border: 2px solid ${props => props.$hasError ? '#e74c3c' : '#e0e0e0'};
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  transition: border-color 0.3s ease;
-  
   &:focus {
-    outline: none;
     border-color: ${props => props.$hasError ? '#e74c3c' : '#1177BB'};
-    box-shadow: 0 0 0 3px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.1)' : 'rgba(17, 119, 187, 0.1)'};
+    box-shadow: 0 0 0 2px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.16)' : 'rgba(17, 119, 187, 0.16)'};
   }
 `;
 
-const Select = styled.select<{ $hasError?: boolean }>`
-  padding: 10px 12px;
-  border: 2px solid ${props => props.$hasError ? '#e74c3c' : '#e0e0e0'};
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  background-color: white;
-  transition: border-color 0.3s ease;
-  
+const Select = styled(FormSelect)<{ $hasError?: boolean }>`
+  border-color: ${props => props.$hasError ? '#e74c3c' : '#9CB8CF'};
+
   &:focus {
-    outline: none;
     border-color: ${props => props.$hasError ? '#e74c3c' : '#1177BB'};
-    box-shadow: 0 0 0 3px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.1)' : 'rgba(17, 119, 187, 0.1)'};
+    box-shadow: 0 0 0 2px ${props => props.$hasError ? 'rgba(231, 76, 60, 0.16)' : 'rgba(17, 119, 187, 0.16)'};
   }
 `;
 
 const FileInput = styled.input`
+  width: 100%;
+  min-height: 40px;
   padding: 8px;
-  border: 2px dashed #e0e0e0;
-  border-radius: 6px;
+  border: 1px dashed #9CB8CF;
+  border-radius: 3px;
   font-size: 14px;
-  font-family: inherit;
-  background-color: #f9f9f9;
+  background-color: white;
   cursor: pointer;
-  transition: border-color 0.3s ease;
-  
-  &:hover {
-    border-color: #1177BB;
-    background-color: #f0f7ff;
-  }
-  
+
+  &:hover,
   &:focus {
-    outline: none;
     border-color: #1177BB;
-    box-shadow: 0 0 0 3px rgba(17, 119, 187, 0.1);
+    outline: none;
   }
 `;
 
-const SubmitButton = styled.button`
-  background-color: #1177BB;
-  color: white;
-  padding: 12px 24px;
-  border: none;
-  border-radius: 6px;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-top: 10px;
-  
-  &:hover {
-    background-color: #0f5c99;
-  }
-  
-  &:active {
-    transform: translateY(1px);
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
-
-const RefreshButton = styled.button`
-  background-color: #28a745;
-  color: white;
-  padding: 8px 16px;
-  border: none;
-  border-radius: 4px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
+const SubmitButton = FormButton;
+const RefreshButton = styled(FormButton)`
   margin-left: 10px;
-  
-  &:hover {
-    background-color: #218838;
-  }
 `;
-
-
-
-
-
-const CancelButton = styled.button`
-  background-color: #6c757d;
-  color: white;
-  padding: 12px 24px;
-  border: none;
-  border-radius: 6px;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
+const CancelButton = styled(FormButton).attrs({ $variant: 'secondary' })`
   margin-top: 10px;
   margin-left: 10px;
-  
-  &:hover {
-    background-color: #5a6268;
-  }
 `;
 
 const ErrorMessage = styled.div`
@@ -1162,22 +1044,13 @@ export const RegisterDepartmentRestored: React.FC = () => {
             
             <FieldColumn>
               <Label htmlFor="description">Department Description</Label>
-              <textarea
+              <FormTextarea
                 id="description"
                 name="description"
                 value={departmentData.description}
                 onChange={handleInputChange}
                 placeholder="Enter department description"
                 rows={4}
-                style={{
-                  padding: '10px 12px',
-                  border: '2px solid #e0e0e0',
-                  borderRadius: '6px',
-                  fontSize: '14px',
-                  fontFamily: 'inherit',
-                  resize: 'vertical',
-                  width: '100%'
-                }}
                 disabled={!isFormActive}
               />
             </FieldColumn>

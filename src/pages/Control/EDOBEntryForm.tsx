@@ -1,10 +1,22 @@
-import React, { useState, useEffect , useCallback} from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import styled from 'styled-components';
 import { supabase } from '../../lib/supabase';
+import { deleteEDOBEntry, updateEDOBEntry } from './edobEntryMutations';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePageImage } from '../../hooks/usePageImage';
 import { formatDateTime, formatIncidentTagFromEntry } from '../../lib/utils';
 import { IncidentTypeModal } from '../../components/UI/IncidentTypeModal';
+import {
+  FormButton,
+  FormField,
+  FormGrid,
+  FormInput,
+  FormLabel,
+  FormPanel,
+  FormSectionTitle,
+  FormSelect,
+  FormTextarea
+} from '../../components/forms/FormDesignSystem';
 
 // Display time directly since incident data is stored in local Saudi Arabian time (UTC+3)
 // For emergency response accuracy, we display the exact local time when the incident occurred
@@ -97,12 +109,7 @@ const Title = styled.h1`
   margin-bottom: 10px;
 `;
 
-const SubTitle = styled.h2<{ $color?: string }>`
-  font-size: 1.5rem;
-  color: ${props => props.$color || '#1177BB'};
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+const SubTitle = FormSectionTitle;
 
 const Divider = styled.hr`
   width: 100%;
@@ -139,76 +146,18 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const EDOBForm = styled.form`
-  background-color: #fafafa;
-  padding: 20px;
-  border-radius: 8px;
-  border: 1px solid #e0e0e0;
+const EDOBForm = styled(FormPanel).attrs({ as: 'form' })`
   height: 100%;
+  margin: 0;
 `;
-
-const FormGroup = styled.div`
-  margin-bottom: 15px;
+const FormGroup = FormField;
+const FormTwoColumnGrid = FormGrid;
+const Label = FormLabel;
+const Input = styled(FormInput)<{ $color?: string }>`
+  color: ${props => props.$color || '#222'};
 `;
-
-
-
-const FormTwoColumnGrid = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-  
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-  }
-`;
-
-const Label = styled.label<{ $color?: string }>`
-  display: block;
-  font-weight: 600;
-  color: ${props => props.$color || '#1177BB'};
-  font-size: 14px;
-  margin-bottom: 5px;
-`;
-
-const Input = styled.input<{ $color?: string }>`
-  width: 100%;
-  padding: 10px 12px;
-  border: 2px solid #e0e0e0;
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  box-sizing: border-box;
-  transition: border-color 0.3s ease;
-  color: ${props => props.$color || '#333'};
-  
-  &:focus {
-    outline: none;
-    border-color: ${props => props.$color || '#1177BB'};
-    box-shadow: 0 0 0 3px rgba(17, 119, 187, 0.1);
-  }
-  
-  &:invalid {
-    border-color: #e74c3c;
-  }
-`;
-
-const Select = styled.select<{ $color?: string }>`
-  width: 100%;
-  padding: 10px 12px;
-  border: 2px solid #e0e0e0;
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  box-sizing: border-box;
-  transition: border-color 0.3s ease;
-  color: ${props => props.$color || '#333'};
-  
-  &:focus {
-    outline: none;
-    border-color: ${props => props.$color || '#1177BB'};
-    box-shadow: 0 0 0 3px rgba(17, 119, 187, 0.1);
-  }
+const Select = styled(FormSelect)<{ $color?: string }>`
+  color: ${props => props.$color || '#222'};
 `;
 
 const SelectWithOptions = styled.div`
@@ -221,77 +170,25 @@ const SelectElement = styled(Select)`
   flex: 1;
 `;
 
-const OptionsLink = styled.button<{ $color?: string }>`
-  padding: 10px 12px;
-  background: ${props => props.$color || '#1177BB'};
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  white-space: nowrap;
-  min-width: 80px;
-  
-  &:hover {
-    background: ${props => props.$color ? props.$color + 'dd' : '#0f5c99'};
-    transform: translateY(-1px);
-  }
-  
-  &:active {
-    transform: translateY(0);
-  }
-`;
-
-const TextArea = styled.textarea<{ $color?: string }>`
-  width: 100%;
-  padding: 10px 12px;
-  border: 2px solid #e0e0e0;
-  border-radius: 6px;
-  font-size: 14px;
-  font-family: inherit;
-  min-height: 100px;
-  resize: vertical;
-  box-sizing: border-box;
-  transition: border-color 0.3s ease;
-  color: ${props => props.$color || '#333'};
-  
-  &:focus {
-    outline: none;
-    border-color: ${props => props.$color || '#1177BB'};
-    box-shadow: 0 0 0 3px rgba(17, 119, 187, 0.1);
-  }
+const OptionsLink = FormButton;
+const TextArea = styled(FormTextarea)<{ $color?: string }>`
+  color: ${props => props.$color || '#222'};
 `;
 
 
 
 
 
-const SubmitButton = styled.button<{ $color?: string }>`
-  background-color: ${props => props.$color || '#1177BB'};
-  color: white;
-  padding: 12px 24px;
-  border: none;
-  border-radius: 6px;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  margin-top: 10px;
-  
-  &:hover:not(:disabled) {
-    background-color: ${props => props.$color ? props.$color + 'dd' : '#0f5c99'};
-  }
-  
-  &:active:not(:disabled) {
-    transform: translateY(1px);
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
+const SubmitButton = FormButton;
+const DeleteButton = styled(FormButton).attrs({ $variant: 'danger' })`
+  margin-top: 0;
+`;
+const CancelButton = styled(FormButton).attrs({ $variant: 'secondary' })`
+  margin-top: 0;
+`;
+const EditButton = styled(FormButton)`
+  margin-left: auto;
+  padding: 6px 12px;
 `;
 
 const EDOBEntryCard = styled.div`
@@ -307,12 +204,9 @@ const LocationText = styled.span`
   font-size: 14px;
 `;
 
-const EntriesContainer = styled.div`
-  background-color: #fafafa;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  padding: 20px;
+const EntriesContainer = styled(FormPanel)`
   height: 100%;
+  margin: 0;
 `;
 
 
@@ -334,16 +228,17 @@ export const EDOBEntryForm: React.FC = () => {
     reported_by_email: ''
   });
 
-  const [selectedIncidentTypeColor, setSelectedIncidentTypeColor] = useState('#1177BB');
 
   const [entries, setEntries] = useState<EDOBEntry[]>([]);
   const [incidentTypes, setIncidentTypes] = useState<any[]>([]);
   const [incidentTypeMap, setIncidentTypeMap] = useState<Record<string, { display: string; color: string }>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [success, setSuccess] = useState('');
+  const [editingEntry, setEditingEntry] = useState<EDOBEntry | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showIncidentTypeModal, setShowIncidentTypeModal] = useState(false);
+  const incidentTypeRef = useRef<HTMLSelectElement>(null);
 
   // Auto-populate form fields for logged-in users and set current local date/time
   useEffect(() => {
@@ -373,16 +268,6 @@ export const EDOBEntryForm: React.FC = () => {
       ...prev,
       [name]: value
     }));
-    
-    // Update color when incident type changes
-    if (name === 'incident_type') {
-      const selectedType = incidentTypes.find(type => type.name === value);
-      if (selectedType && selectedType.color_code) {
-        setSelectedIncidentTypeColor(selectedType.color_code);
-      } else {
-        setSelectedIncidentTypeColor('#1177BB'); // Default color
-      }
-    }
   };
 
   const loadEntries = async () => {
@@ -474,6 +359,55 @@ export const EDOBEntryForm: React.FC = () => {
     loadIncidentTypes();
   };
 
+  const resetForm = () => {
+    setEditingEntry(null);
+    setFormData(previous => ({
+      ...previous,
+      incident_number: 0, incident_date: '', incident_time: '', incident_id: '',
+      incident_type: '', location: '', description: '', action_taken: '',
+      reported_by: userProfile?.display_name || userProfile?.full_name || '',
+      reported_by_email: userProfile?.email || user?.email || ''
+    }));
+  };
+
+  const hasDraftChanges = editingEntry
+    ? (['incident_type', 'location', 'description', 'action_taken'] as const).some(key => formData[key] !== (editingEntry[key] || ''))
+    : Boolean(formData.incident_type || formData.location || formData.description || formData.action_taken);
+
+  const handleEdit = (entry: EDOBEntry) => {
+    if (hasDraftChanges && !window.confirm('Discard changes to the current form?')) return;
+    setEditingEntry(entry);
+    setFormData({
+      incident_number: entry.incident_number, incident_date: entry.incident_date,
+      incident_time: entry.incident_time, incident_id: entry.incident_id,
+      incident_type: entry.incident_type || '', location: entry.location || '',
+      description: entry.description || '', action_taken: entry.action_taken || '',
+      reported_by: entry.reported_by || '', reported_by_email: entry.reported_by_email || ''
+    });
+    setError(null);
+    setSuccess('');
+    incidentTypeRef.current?.focus();
+    incidentTypeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const handleDelete = async () => {
+    if (!editingEntry || isSubmitting || !window.confirm('Delete this eDOB entry? This cannot be undone.')) return;
+    setIsSubmitting(true);
+    setError(null);
+    setSuccess('');
+    try {
+      await deleteEDOBEntry(supabase, editingEntry.id);
+      resetForm();
+      setSuccess('eDOB entry deleted successfully.');
+      await loadEntries();
+    } catch (err) {
+      console.error('Failed to delete eDOB entry:', err);
+      setError(err instanceof Error ? err.message : 'Failed to delete the entry. Please check your permissions and try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
@@ -487,55 +421,32 @@ export const EDOBEntryForm: React.FC = () => {
     try {
       setIsSubmitting(true);
       setError(null);
-      
-      const { data: _newEntry, error } = await supabase
-        .from('03_ecc_01_edob_01_entries')
-        .insert([{ 
-          incident_type: formData.incident_type,
-          location: formData.location,
-          description: formData.description,
-          action_taken: formData.action_taken,
-          reported_by: formData.reported_by,
-          reported_by_email: formData.reported_by_email
-          // Note: incident_number, incident_date, incident_time, incident_id 
-          // are auto-generated by the database trigger
-        }])
-        .select()
-        .single();
-      
-      if (error) throw error;
-      
-      // Reload entries to show the new one
+      setSuccess('');
+
+      if (editingEntry) {
+        await updateEDOBEntry(supabase, editingEntry.id, formData);
+      } else {
+        const { error } = await supabase
+          .from('03_ecc_01_edob_01_entries')
+          .insert([{
+            incident_type: formData.incident_type,
+            location: formData.location,
+            description: formData.description,
+            action_taken: formData.action_taken,
+            reported_by: formData.reported_by,
+            reported_by_email: formData.reported_by_email
+          }])
+          .select()
+          .single();
+        if (error) throw error;
+      }
+
+      setSuccess(editingEntry ? 'eDOB entry updated successfully.' : 'eDOB incident submitted successfully with auto-generated ID!');
+      resetForm();
       await loadEntries();
-      
-      // Reset form for next incident, but keep date/time and user info
-      // Get local date and time components directly (no UTC conversion)
-      const now = new Date();
-      const currentDate = now.getFullYear() + '-' + 
-                         String(now.getMonth() + 1).padStart(2, '0') + '-' + 
-                         String(now.getDate()).padStart(2, '0'); // YYYY-MM-DD
-      const currentTime = String(now.getHours()).padStart(2, '0') + ':' + 
-                         String(now.getMinutes()).padStart(2, '0') + ':' + 
-                         String(now.getSeconds()).padStart(2, '0'); // HH:MM:SS
-      
-      setFormData({
-        incident_number: 0,
-        incident_date: currentDate,
-        incident_time: currentTime,
-        incident_id: '',
-        incident_type: '',
-        location: '',
-        description: '',
-        action_taken: '',
-        reported_by: formData.reported_by,
-        reported_by_email: formData.reported_by_email
-      });
-      
-      setIsSubmitted(true);
-      setTimeout(() => setIsSubmitted(false), 3000);
     } catch (err) {
-      console.error('Failed to submit eDOB entry:', err);
-      setError('Failed to submit your entry. Please try again.');
+      console.error('Failed to save eDOB entry:', err);
+      setError(err instanceof Error ? err.message : 'Failed to save the entry. Please check your permissions and try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -576,8 +487,8 @@ export const EDOBEntryForm: React.FC = () => {
             </ImageColumn>
           </FlexRow>
 
-          {isSubmitted && (
-            <div style={{ 
+          {success && (
+            <div role="status" style={{
               background: '#d4edda', 
               color: '#155724', 
               padding: '15px', 
@@ -585,12 +496,12 @@ export const EDOBEntryForm: React.FC = () => {
               marginBottom: '20px',
               marginTop: '20px'
             }}>
-              eDOB incident submitted successfully with auto-generated ID!
+              {success}
             </div>
           )}
 
           {error && (
-            <div style={{ 
+            <div role="alert" style={{
               background: '#f8d7da', 
               color: '#721c24', 
               padding: '15px', 
@@ -605,22 +516,27 @@ export const EDOBEntryForm: React.FC = () => {
           <TwoColumnRow>
             <LeftColumn>
               <EDOBForm onSubmit={handleSubmit}>
+                {editingEntry && <SubTitle>Editing eDOB Entry {editingEntry.incident_id || editingEntry.incident_number}</SubTitle>}
+                <fieldset disabled={isSubmitting} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
                 {/* Auto-generated fields are hidden but still auto-populated via backend */}
 
                 {/* Incident Type and Location - Two Column Layout */}
                 <FormTwoColumnGrid>
                   <FormGroup>
-                    <Label htmlFor="incident_type" $color={selectedIncidentTypeColor}>Incident Type *</Label>
+                    <Label htmlFor="incident_type">Incident Type *</Label>
                     <SelectWithOptions>
                       <SelectElement
+                        ref={incidentTypeRef}
                         id="incident_type"
                         name="incident_type"
                         value={formData.incident_type}
                         onChange={handleInputChange}
                         required
-                        $color={selectedIncidentTypeColor}
                       >
                         <option value="">Select incident type...</option>
+                        {editingEntry && formData.incident_type && !incidentTypes.some(type => type.name === formData.incident_type) && (
+                          <option value={formData.incident_type}>{resolveIncidentTypeInfo(formData.incident_type).display} (previously selected)</option>
+                        )}
                         {incidentTypes.map(type => (
                           <option key={type.id} value={type.name}>
                             {type.display_name}
@@ -631,7 +547,6 @@ export const EDOBEntryForm: React.FC = () => {
                         type="button"
                         onClick={() => setShowIncidentTypeModal(true)}
                         title="Manage incident type options"
-                        $color={selectedIncidentTypeColor}
                       >
                         ⚙️ Options
                       </OptionsLink>
@@ -639,7 +554,7 @@ export const EDOBEntryForm: React.FC = () => {
                   </FormGroup>
 
                   <FormGroup>
-                    <Label htmlFor="location" $color={selectedIncidentTypeColor}>Incident Location *</Label>
+                    <Label htmlFor="location">Incident Location *</Label>
                     <Input
                       type="text"
                       id="location"
@@ -648,7 +563,6 @@ export const EDOBEntryForm: React.FC = () => {
                       onChange={handleInputChange}
                       placeholder="e.g., Terminal 1, Runway 09/27"
                       required
-                      $color={selectedIncidentTypeColor}
                     />
                   </FormGroup>
                 </FormTwoColumnGrid>
@@ -656,7 +570,7 @@ export const EDOBEntryForm: React.FC = () => {
                 {/* Description and Actions Taken - Two Column Layout */}
                 <FormTwoColumnGrid>
                   <FormGroup>
-                    <Label htmlFor="description" $color={selectedIncidentTypeColor}>Incident Description *</Label>
+                    <Label htmlFor="description">Incident Description *</Label>
                     <TextArea
                       id="description"
                       name="description"
@@ -664,12 +578,11 @@ export const EDOBEntryForm: React.FC = () => {
                       onChange={handleInputChange}
                       placeholder="Detailed description of the occurrence..."
                       required
-                      $color={selectedIncidentTypeColor}
                     />
                   </FormGroup>
                   
                   <FormGroup>
-                    <Label htmlFor="action_taken" $color={selectedIncidentTypeColor}>Immediate Actions Taken *</Label>
+                    <Label htmlFor="action_taken">Immediate Actions Taken *</Label>
                     <TextArea
                       id="action_taken"
                       name="action_taken"
@@ -677,16 +590,19 @@ export const EDOBEntryForm: React.FC = () => {
                       onChange={handleInputChange}
                       placeholder="Actions taken or recommended..."
                       required
-                      $color={selectedIncidentTypeColor}
                     />
                   </FormGroup>
                 </FormTwoColumnGrid>
 
                 {/* Submit Button */}
-                <FormGroup style={{ marginBottom: 0 }}>
-                  <SubmitButton type="submit" disabled={isSubmitting} $color={selectedIncidentTypeColor}>
-                    {isSubmitting ? 'Submitting...' : 'Submit Entry'}
+                <FormGroup style={{ marginBottom: 0, display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                  <SubmitButton type="submit" disabled={isSubmitting}>
+                    {isSubmitting ? 'Saving...' : editingEntry ? 'Update Entry' : 'Submit Entry'}
                   </SubmitButton>
+                  {editingEntry && <>
+                    <DeleteButton type="button" disabled={isSubmitting} onClick={handleDelete}>Delete Entry</DeleteButton>
+                    <CancelButton type="button" disabled={isSubmitting} onClick={() => { if (!hasDraftChanges || window.confirm('Discard changes to this entry?')) { resetForm(); setError(null); setSuccess(''); } }}>Cancel Edit</CancelButton>
+                  </>}
                 </FormGroup>
 
                 <FormGroup style={{ display: 'none' }}>
@@ -712,14 +628,13 @@ export const EDOBEntryForm: React.FC = () => {
                     disabled
                   />
                 </FormGroup>
-                
-
-              </EDOBForm>
-            </LeftColumn>
+                  </fieldset>
+                </EDOBForm>
+              </LeftColumn>
 
             <RightColumn>
               <EntriesContainer>
-                <SubTitle $color={selectedIncidentTypeColor}>Latest eDOB Entries:</SubTitle>
+                <SubTitle>Latest eDOB Entries:</SubTitle>
                 {loading ? (
                   <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
                     Loading entries...
@@ -803,6 +718,7 @@ export const EDOBEntryForm: React.FC = () => {
                               <LocationText style={{ color: incidentTypeColor }}>
                                 {entry.location}
                               </LocationText>
+                              <EditButton type="button" disabled={isSubmitting} onClick={() => handleEdit(entry)} aria-label={`Edit eDOB entry ${entry.incident_id || entry.incident_number}`}>Edit</EditButton>
                             </div>
                             <div style={{ fontSize: '14px', lineHeight: '1.5', color: incidentTypeColor }}>
                               <strong>Description:</strong> {entry.description}
@@ -811,7 +727,7 @@ export const EDOBEntryForm: React.FC = () => {
                               <strong>Immediate Actions Taken:</strong> {entry.action_taken}
                             </div>
                             <div style={{ fontSize: '13px', color: '#666', fontStyle: 'italic' }}>
-                              <span>Reported by: {entry.reported_by}</span>
+                              <span>Captured by: {entry.reported_by}</span>
                             </div>
                           </div>
                         </div>

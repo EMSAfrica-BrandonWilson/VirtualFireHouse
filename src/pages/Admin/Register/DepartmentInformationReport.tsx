@@ -9,6 +9,14 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF, cleanupTrailingBlankPages } from '../../../utils/pdfReportHelper';
 import { usePageImage } from '../../../hooks/usePageImage';
+import {
+  FormButton,
+  FormGrid,
+  FormLabel,
+  FormPanel,
+  FormSectionTitle,
+  FormSelect
+} from '../../../components/forms/FormDesignSystem';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -30,56 +38,18 @@ const Title = styled.h1`
   margin: 0;
 `;
 
-const FormSection = styled.div`
-  margin-bottom: 3rem;
-  padding: 20px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  background-color: #fafafa;
-`;
-
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
-
-const DropdownContainer = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
+const FormSection = FormPanel;
+const SubTitle = FormSectionTitle;
+const DropdownContainer = styled(FormGrid).attrs({ $columns: 3 })`
   margin-bottom: 20px;
 `;
 
 const DropdownGroup = styled.div`
-  flex: 1;
-  min-width: 300px;
-  max-width: 400px;
+  min-width: 0;
 `;
 
-const Label = styled.label`
-  display: block;
-  font-weight: 600;
-  margin-bottom: 8px;
-  color: #333;
-  font-size: 14px;
-`;
-
-const Select = styled.select`
-  width: 100%;
-  padding: 10px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
-  background-color: white;
-  cursor: pointer;
-  
-  &:focus {
-    outline: none;
-    border-color: #1177BB;
-  }
-`;
+const Label = FormLabel;
+const Select = FormSelect;
 
 const FilterSection = styled.div`
   display: flex;
@@ -92,28 +62,7 @@ const FilterSection = styled.div`
   border-radius: 6px;
 `;
 
-const Button = styled.button<{ variant?: 'primary' | 'secondary' }>`
-  background-color: ${props => props.variant === 'secondary' ? '#6c757d' : '#FF9900'};
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  
-  &:hover {
-    background-color: ${props => props.variant === 'secondary' ? '#545b62' : '#e08800'};
-    transform: translateY(-1px);
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-    transform: none;
-  }
-`;
+const Button = FormButton;
 
 const ResultsTable = styled.table`
   width: 100%;
@@ -551,7 +500,7 @@ export const DepartmentInformationReport: React.FC = () => {
           </Button>
           <Button 
             onClick={() => generatePDF()} 
-            variant="secondary"
+            $variant="secondary"
             disabled={!hasGeneratedReport || departmentsLoading || isGeneratingPDF}
           >
             {isGeneratingPDF ? 'Generating PDF...' : 'Export to PDF'}

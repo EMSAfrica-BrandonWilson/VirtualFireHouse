@@ -9,6 +9,7 @@ import '../../../lib/utils';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF, cleanupTrailingBlankPages } from '../../../utils/pdfReportHelper';
+import { FormButton, FormPanel, FormSectionTitle } from '../../../components/forms/FormDesignSystem';
 // Removed companyLogo import - now using usePageImage hook
 const LOCAL_STORAGE_DEPARTMENTS_KEY = 'vfh_departments';
 
@@ -49,20 +50,8 @@ const Section = styled.section`
   margin-bottom: 2rem;
 `;
 
-const FormSection = styled.div`
-  margin-bottom: 3rem;
-  padding: 20px;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  background-color: #fafafa;
-`;
-
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+const FormSection = FormPanel;
+const SubTitle = FormSectionTitle;
 
 const FlexRow = styled.div`
   display: flex;
@@ -114,59 +103,17 @@ const HeaderImage = styled.img`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const RefreshButton = styled.button`
-  background-color: #28a745;
-  color: white;
-  padding: 8px 16px;
-  border: none;
-  border-radius: 4px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
+const RefreshButton = styled(FormButton)`
   margin-left: 10px;
-  
-  &:hover {
-    background-color: #218838;
-  }
 `;
 
-const EditButton = styled.button`
-  background-color: #ffc107;
-  color: #212529;
+const EditButton = styled(FormButton)`
   padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
   margin-right: 5px;
-  
-  &:hover {
-    background-color: #e0a800;
-  }
 `;
 
-const DeleteButton = styled.button`
-  background-color: #dc3545;
-  color: white;
+const DeleteButton = styled(FormButton).attrs({ $variant: 'danger' })`
   padding: 6px 12px;
-  border: none;
-  border-radius: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-  
-  &:hover {
-    background-color: #c82333;
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
 `;
 
 const ErrorMessage = styled.div`
@@ -219,32 +166,7 @@ const ActionButtons = styled.div`
   flex-wrap: wrap;
 `;
 
-const PrintButton = styled.button`
-  background-color: #FF9900;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  
-  &:hover {
-    background-color: #e08800;
-    transform: translateY(-1px);
-  }
-  
-  &:active {
-    transform: translateY(0);
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-    transform: none;
-  }
-`;
+const PrintButton = FormButton;
 
 interface Department {
   id: number;

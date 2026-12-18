@@ -92,6 +92,14 @@ const Divider = styled.hr`
   margin: 15px 0;
 `;
 
+const Paragraph = styled.p`
+  font-size: 125%;
+  letter-spacing: 1.25px;
+  line-height: 25px;
+  text-align: justify;
+  margin-bottom: 15px;
+`;
+
 const FormSection = styled.div`
   background: linear-gradient(to bottom, #f8f9fa 0%, #e9ecef 100%);
   padding: 25px;
@@ -103,28 +111,35 @@ const FormSection = styled.div`
 
 const FormGrid = styled.div`
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 15px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: 20px;
   margin-bottom: 20px;
-  position: relative; /* allow absolute overlay inside */
-  
+
+  @media (max-width: 1100px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   @media (max-width: 768px) {
     grid-template-columns: 1fr;
   }
 `;
 
-
-
 const FormGroup = styled.div`
   display: flex;
   flex-direction: column;
   gap: 5px;
+  margin-bottom: 15px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
 `;
-const LeftItem = styled(FormGroup)`
-  grid-column: 1;
-`;
-const RightItem = styled(FormGroup)`
-  grid-column: 2;
+
+const FormColumnSection = styled.div`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 `;
 
 const FormLabel = styled.label`
@@ -181,26 +196,16 @@ const FormSelect = styled.select`
 `;
 
 const DocumentPreview = styled.div`
-  border: 2px dashed #1177BB;
+  min-height: 360px;
+  height: 100%;
+  padding: 12px;
+  border: 1px dashed #1177BB;
   border-radius: 4px;
-  padding: 10px;
   background: #fff;
-  position: absolute; /* overlay without affecting grid flow */
-  top: 0;
-  right: 0;
-  width: calc(33.333% - 8px); /* roughly one column width minus gap */
-  height: 300px; /* compact height */
-  overflow: hidden; /* constrain overflowing content */
-  z-index: 5;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  
-  @media (max-width: 768px) {
-    position: static;
-    width: 100%;
-    height: auto;
-  }
 `;
 
 const PreviewTitle = styled.div`
@@ -961,6 +966,9 @@ export const LeaveRecording: React.FC = () => {
             <Column style={{ flex: '1', minWidth: '0' }}>
               <Title>Leave Recording</Title>
               <Divider aria-hidden="true" />
+              <Paragraph>
+                Record employee leave accurately by selecting a staff member, entering the leave period and type, and attaching the supporting leave form or certificate where required.
+              </Paragraph>
             </Column>
             <ImageColumn>
               {headerLoading ? (
@@ -989,83 +997,151 @@ export const LeaveRecording: React.FC = () => {
           {success && <SuccessMessage>{success}</SuccessMessage>}
           
           <FormGrid>
-            <FormGroup>
-              <FormLabel htmlFor="employee-number">Employee Number *</FormLabel>
-              <SearchContainer>
-                <FormInput
-                  id="employee-number"
-                  type="text"
-                  value={formData.employeeNumber}
-                  onChange={(e) => handleEmployeeNumberChange(e.target.value)}
-                  disabled={!formActive}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      searchEmployeeByNumber(formData.employeeNumber);
-                      setShowEmployeeNumberSearch(false);
-                    }
-                  }}
-                  placeholder="Enter employee number..."
-                  className={formErrors.employeeNumber ? 'error' : ''}
-                  style={{ width: '50%' }}
-                onBlur={() => {
-                  // On blur, perform exact lookup to auto-fill when user leaves the field
-                  if (formData.employeeNumber && formData.employeeNumber.trim().length >= 2) {
-                    searchEmployeeByNumber(formData.employeeNumber.trim());
-                  }
-                  setTimeout(() => setShowEmployeeNumberSearch(false), 150);
-                }}
-                />
-                <SearchResults $visible={showEmployeeNumberSearch}>
-                  {employeeNumberSearchResults.map((employee) => (
-                    <SearchResultItem 
-                      key={employee.staff_id}
-                      onClick={() => handleEmployeeSelection(employee)}
-                    >
-                      <SearchResultName>
-                        {[employee.first_name, employee.middle_name, employee.last_name]
-                          .filter(part => part && part.trim().length > 0)
-                          .join(' ')}
-                      </SearchResultName>
-                      <SearchResultDetails>
-                        Emp #: {employee.employee_number} | Rank: {employee.rank_name || 'N/A'}
-                      </SearchResultDetails>
-                    </SearchResultItem>
-                  ))}
-                  {employeeNumberSearchResults.length === 0 && showEmployeeNumberSearch && (
-                    <SearchResultItem>
-                      <SearchResultDetails>No matches</SearchResultDetails>
-                    </SearchResultItem>
-                  )}
-                </SearchResults>
-              </SearchContainer>
-              {formErrors.employeeNumber && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.employeeNumber}</span>}
-            </FormGroup>
+            <FormColumnSection>
+              <FormGroup>
+                <FormLabel htmlFor="employee-number">Employee Number *</FormLabel>
+                <SearchContainer>
+                  <FormInput
+                    id="employee-number"
+                    type="text"
+                    value={formData.employeeNumber}
+                    onChange={(e) => handleEmployeeNumberChange(e.target.value)}
+                    disabled={!formActive}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        searchEmployeeByNumber(formData.employeeNumber);
+                        setShowEmployeeNumberSearch(false);
+                      }
+                    }}
+                    placeholder="Enter employee number..."
+                    className={formErrors.employeeNumber ? 'error' : ''}
+                    onBlur={() => {
+                      if (formData.employeeNumber && formData.employeeNumber.trim().length >= 2) {
+                        searchEmployeeByNumber(formData.employeeNumber.trim());
+                      }
+                      setTimeout(() => setShowEmployeeNumberSearch(false), 150);
+                    }}
+                  />
+                  <SearchResults $visible={showEmployeeNumberSearch}>
+                    {employeeNumberSearchResults.map((employee) => (
+                      <SearchResultItem key={employee.staff_id} onClick={() => handleEmployeeSelection(employee)}>
+                        <SearchResultName>
+                          {[employee.first_name, employee.middle_name, employee.last_name]
+                            .filter(part => part && part.trim().length > 0)
+                            .join(' ')}
+                        </SearchResultName>
+                        <SearchResultDetails>
+                          Emp #: {employee.employee_number} | Rank: {employee.rank_name || 'N/A'}
+                        </SearchResultDetails>
+                      </SearchResultItem>
+                    ))}
+                    {employeeNumberSearchResults.length === 0 && showEmployeeNumberSearch && (
+                      <SearchResultItem><SearchResultDetails>No matches</SearchResultDetails></SearchResultItem>
+                    )}
+                  </SearchResults>
+                </SearchContainer>
+                {formErrors.employeeNumber && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.employeeNumber}</span>}
+              </FormGroup>
 
-            <FormGroup>
-              <FormLabel htmlFor="employee-name">Employee Name *</FormLabel>
-              <SearchContainer>
+              <FormGroup>
+                <FormLabel htmlFor="employee-name">Employee Name *</FormLabel>
+                <SearchContainer>
+                  <FormInput
+                    id="employee-name"
+                    type="text"
+                    value={formData.employeeName}
+                    onChange={(e) => handleEmployeeNameChange(e.target.value)}
+                    placeholder="Search employee name..."
+                    className={formErrors.employeeName ? 'error' : ''}
+                    disabled
+                    onBlur={() => setTimeout(() => setShowEmployeeSearch(false), 200)}
+                  />
+                </SearchContainer>
+                {formErrors.employeeName && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.employeeName}</span>}
+              </FormGroup>
+
+              <FormGroup>
+                <FormLabel htmlFor="employee-rank">Employee Rank</FormLabel>
                 <FormInput
-                  id="employee-name"
+                  id="employee-rank"
                   type="text"
-                  value={formData.employeeName}
-                  onChange={(e) => handleEmployeeNameChange(e.target.value)}
-                  placeholder="Search employee name..."
-                  className={formErrors.employeeName ? 'error' : ''}
+                  value={formData.employeeRank}
                   disabled
-                  style={{
-                    backgroundColor: '#f5f5f5',
-                    cursor: 'not-allowed',
-                    opacity: 0.8
-                  }}
-                  onBlur={() => {
-                    setTimeout(() => setShowEmployeeSearch(false), 200);
-                  }}
+                  placeholder="Auto-filled"
                 />
-                {/* Employee name overlay suggestions removed to avoid obstruction */}
-              </SearchContainer>
-              {formErrors.employeeName && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.employeeName}</span>}
-            </FormGroup>
+              </FormGroup>
+
+              <FormGroup>
+                <FormLabel htmlFor="leave-form-upload">Upload Leave Form (Optional)</FormLabel>
+                <FormInput
+                  id="leave-form-upload"
+                  type="file"
+                  onChange={handleFileChange}
+                  accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                  disabled={!formActive}
+                />
+                {formData.file && (
+                  <span style={{ fontSize: '12px', color: '#28a745', marginTop: '5px' }}>
+                    File selected — preview shown at right
+                  </span>
+                )}
+              </FormGroup>
+            </FormColumnSection>
+
+            <FormColumnSection>
+              <FormGroup>
+                <FormLabel htmlFor="first-leave-date">First Leave Date (YYYY-MM-DD) *</FormLabel>
+                <FormInput
+                  id="first-leave-date"
+                  type="date"
+                  value={formData.firstLeaveDate}
+                  onChange={(e) => handleInputChange('firstLeaveDate', e.target.value)}
+                  disabled={!formActive}
+                  className={formErrors.firstLeaveDate ? 'error' : ''}
+                />
+                {formErrors.firstLeaveDate && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.firstLeaveDate}</span>}
+              </FormGroup>
+
+              <FormGroup>
+                <FormLabel htmlFor="last-leave-date">Last Leave Date (YYYY-MM-DD) *</FormLabel>
+                <FormInput
+                  id="last-leave-date"
+                  type="date"
+                  value={formData.lastLeaveDate}
+                  onChange={(e) => handleInputChange('lastLeaveDate', e.target.value)}
+                  disabled={!formActive}
+                  className={formErrors.lastLeaveDate ? 'error' : ''}
+                />
+                {formErrors.lastLeaveDate && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.lastLeaveDate}</span>}
+              </FormGroup>
+
+              <FormGroup>
+                <FormLabel htmlFor="total-leave-days">Total Leave Days</FormLabel>
+                <FormInput
+                  id="total-leave-days"
+                  type="number"
+                  value={formData.totalLeaveDays}
+                  disabled
+                  placeholder="Auto-calculated"
+                />
+              </FormGroup>
+
+              <FormGroup>
+                <FormLabel htmlFor="leave-type">Leave Type *</FormLabel>
+                <FormSelect
+                  id="leave-type"
+                  value={formData.leaveType}
+                  onChange={(e) => handleInputChange('leaveType', e.target.value)}
+                  disabled={!formActive}
+                  className={formErrors.leaveType ? 'error' : ''}
+                >
+                  <option value="">Select Leave Type</option>
+                  {LEAVE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                </FormSelect>
+                {formErrors.leaveType && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.leaveType}</span>}
+              </FormGroup>
+            </FormColumnSection>
 
             <DocumentPreview>
               <PreviewTitle>Leave Certificate Preview</PreviewTitle>
@@ -1083,94 +1159,6 @@ export const LeaveRecording: React.FC = () => {
                 <PreviewContent>No document uploaded yet</PreviewContent>
               )}
             </DocumentPreview>
-          </FormGrid>
-          
-          <FormGrid>
-            {/* Three-column layout: left column for dates/days, right for rank/type/upload, third for preview */}
-            <LeftItem>
-              <FormLabel htmlFor="first-leave-date">First Leave Date (YYYY-MM-DD) *</FormLabel>
-              <FormInput
-                id="first-leave-date"
-                type="date"
-                value={formData.firstLeaveDate}
-                onChange={(e) => handleInputChange('firstLeaveDate', e.target.value)}
-                disabled={!formActive}
-                className={formErrors.firstLeaveDate ? 'error' : ''}
-              />
-              {formErrors.firstLeaveDate && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.firstLeaveDate}</span>}
-            </LeftItem>
-
-            <RightItem>
-              <FormLabel htmlFor="employee-rank">Employee Rank</FormLabel>
-              <FormInput
-                id="employee-rank"
-                type="text"
-                value={formData.employeeRank}
-                disabled
-                placeholder="Auto-filled"
-              />
-            </RightItem>
-
-            
-
-            <LeftItem>
-              <FormLabel htmlFor="last-leave-date">Last Leave Date (YYYY-MM-DD) *</FormLabel>
-              <FormInput
-                id="last-leave-date"
-                type="date"
-                value={formData.lastLeaveDate}
-                onChange={(e) => handleInputChange('lastLeaveDate', e.target.value)}
-                disabled={!formActive}
-                className={formErrors.lastLeaveDate ? 'error' : ''}
-              />
-              {formErrors.lastLeaveDate && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.lastLeaveDate}</span>}
-            </LeftItem>
-
-            <RightItem>
-              <FormLabel htmlFor="leave-type">Leave Type *</FormLabel>
-              <FormSelect
-                id="leave-type"
-                value={formData.leaveType}
-                onChange={(e) => handleInputChange('leaveType', e.target.value)}
-                disabled={!formActive}
-                className={formErrors.leaveType ? 'error' : ''}
-              >
-                <option value="">Select Leave Type</option>
-                {LEAVE_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </FormSelect>
-              {formErrors.leaveType && <span style={{ color: '#dc3545', fontSize: '12px' }}>{formErrors.leaveType}</span>}
-            </RightItem>
-
-            <LeftItem>
-              <FormLabel htmlFor="total-leave-days">Total Leave Days</FormLabel>
-              <FormInput
-                id="total-leave-days"
-                type="number"
-                value={formData.totalLeaveDays}
-                disabled
-                placeholder="Auto-calculated"
-              />
-            </LeftItem>
-
-            <RightItem>
-              <FormLabel htmlFor="leave-form-upload">Upload Leave Form (Optional)</FormLabel>
-              <FormInput
-                id="leave-form-upload"
-                type="file"
-                onChange={handleFileChange}
-                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                disabled={!formActive}
-              />
-              {formData.file && (
-                <span style={{ fontSize: '12px', color: '#28a745', marginTop: '5px' }}>
-                  File selected — preview shown above
-                </span>
-              )}
-            </RightItem>
           </FormGrid>
           
           <ButtonRow>

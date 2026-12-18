@@ -1408,7 +1408,7 @@ export default function VehiclesOutOfService() {
                   Call Sign
                 </SortableHeaderCell>
                 <TableHeaderCell>Vehicle Type</TableHeaderCell>
-                <TableHeaderCell>Out of Service Date/Time</TableHeaderCell>
+                <TableHeaderCell><abbr title="Out of Service Date/Time">OoS Date/Time</abbr></TableHeaderCell>
                 <TableHeaderCell style={{ textAlign: 'center' }}>Days Out</TableHeaderCell>
                 <TableHeaderCell>Maintenance Type</TableHeaderCell>
                 <TableHeaderCell>Out of Service Reason</TableHeaderCell>
@@ -1461,14 +1461,14 @@ export default function VehiclesOutOfService() {
                         }
                       })()}
                     </TableCell>
-                    <TableCell style={{ minWidth: '220px' }}>
+                    <TableCell style={{ minWidth: '220px' }} title={maintenanceTypes[vehicle.id] || vehicle.maintenance_type || 'Planned Maintenance'}>
                       <MaintenanceTypeSelect
                         value={maintenanceTypes[vehicle.id] || vehicle.maintenance_type || 'Planned Maintenance'}
                         onChange={(e) => handleMaintenanceTypeChange(vehicle.id, e.target.value as 'Corrective Maintenance' | 'Planned Maintenance')}
                         disabled={editingVehicleId !== vehicle.id}
                       >
-                        <option value="Planned Maintenance">Planned Maintenance</option>
-                        <option value="Corrective Maintenance">Corrective Maintenance</option>
+                        <option value="Planned Maintenance" title="Planned Maintenance" aria-label="Planned Maintenance">P Maintenance</option>
+                        <option value="Corrective Maintenance" title="Corrective Maintenance" aria-label="Corrective Maintenance">C Maintenance</option>
                       </MaintenanceTypeSelect>
                     </TableCell>
                     <TableCell style={{ minWidth: '350px' }}>

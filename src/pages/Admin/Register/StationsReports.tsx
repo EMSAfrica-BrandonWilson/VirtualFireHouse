@@ -7,6 +7,7 @@ import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF, cleanupTrailingBlankPages, applyFinalPageNumbers } from '../../../utils/pdfReportHelper';
 import { initializePDFFontsSync } from '../../../utils/pdfFonts';
 import { getPDFLogo } from '../../../utils/companyLogo';
+import { FormButton, FormPanel } from '../../../components/forms/FormDesignSystem';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -28,13 +29,7 @@ const Divider = styled.hr`
   margin: 15px 0;
 `;
 
-const InfoBox = styled.div`
-  background: #f8f9fa;
-  border: 2px solid #1177BB;
-  border-radius: 8px;
-  padding: 20px;
-  margin-top: 20px;
-`;
+const InfoBox = FormPanel;
 
 const InfoText = styled.p`
   font-size: 1.2rem;
@@ -95,21 +90,18 @@ const StationTable = styled.table`
   th { background-color: #1177BB; color: white; font-weight: 600; }
   tr:hover { background-color: #f5f5f5; }
 `;
-const RefreshButton = styled.button`
-  background-color: #28a745; color: white; padding: 8px 16px; border: none; border-radius: 4px; font-size: 14px; font-weight: 600; cursor: pointer; margin-left: 10px;
+const RefreshButton = styled(FormButton)`
+  margin-left: 10px;
 `;
-const PrintButton = styled.button`
-  background-color: #FF9900; color: white; padding: 8px 16px; border: none; border-radius: 4px; font-size: 14px; font-weight: 600; cursor: pointer; margin-left: 10px;
+const PrintButton = FormButton;
+const DeleteButton = styled(FormButton).attrs({ $variant: 'danger' })`
+  padding: 6px 12px;
 `;
-const DeleteButton = styled.button`
-  background-color: #dc3545; color: white; padding: 6px 12px; border: none; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer;
+const EditButton = styled(FormButton)`
+  padding: 6px 12px;
+  margin-right: 6px;
 `;
-const EditButton = styled.button`
-  background-color: #ffc107; color: #212529; padding: 6px 12px; border: none; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer; margin-right: 6px;
-`;
-const CancelButton = styled.button`
-  background-color: #6c757d; color: white; padding: 12px 24px; border: none; border-radius: 6px; font-size: 16px; font-weight: 600; cursor: pointer;
-`;
+const CancelButton = styled(FormButton).attrs({ $variant: 'secondary' })``;
 
 export const StationsReports: React.FC = () => {
   const navigate = useNavigate();

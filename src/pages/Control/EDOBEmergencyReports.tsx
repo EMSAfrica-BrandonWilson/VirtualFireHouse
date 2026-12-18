@@ -8,6 +8,12 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF, applyFinalPageNumbers, cleanupTrailingBlankPages } from '../../utils/pdfReportHelper';
 import { getCompanyLogo } from '../../utils/companyLogo';
+import {
+  FormButton,
+  FormInput,
+  FormLabel,
+  FormPanel
+} from '../../components/forms/FormDesignSystem';
 
 // Display date/time directly since incident data is stored in local Saudi Arabian time (UTC+3)
 // Updated: Font consistency and incident number wrapping implemented 2025-11-03 14:34:17
@@ -128,18 +134,13 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const FilterContainer = styled.div`
+const FilterContainer = styled(FormPanel)`
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 15px;
   margin-bottom: 10px;
-  padding: 15px;
-  background: white;
-  border-radius: 8px;
-  border: 2px solid #4caf50;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
 
@@ -189,65 +190,12 @@ const FilterGroup = styled.div`
   gap: 5px;
 `;
 
-const FilterLabel = styled.label`
-  font-weight: bold;
-  color: #1177BB;
-  font-size: 1rem;
-  margin-bottom: 3px;
+const FilterLabel = FormLabel;
+const FilterInput = styled(FormInput)`
+  min-width: 190px;
 `;
-
-
-
-const FilterInput = styled.input`
-  padding: 8px 12px;
-  border: 2px solid #1177BB;
-  border-radius: 4px;
-  font-size: 0.95rem;
-  background: white;
-  min-width: 150px;
-  
-  &:focus {
-    outline: none;
-    border-color: #FF9900;
-  }
-  
-  &::placeholder {
-    color: #999;
-  }
-`;
-
-const ActionButton = styled.button`
-  padding: 6px 12px;
-  margin-right: 8px;
-  border: none;
-  border-radius: 4px;
-  font-size: 0.85rem;
-  font-weight: bold;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  background-color: #1177BB;
-  color: white;
-  
-  &:hover {
-    opacity: 0.8;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  }
-  
-  &:disabled {
-    background-color: #cccccc;
-    cursor: not-allowed;
-  }
-`;
-
-const PrintButton = styled(ActionButton)`
-  background-color: #FF9900;
-  padding: 10px 20px;
-  font-size: 1.1rem;
-  
-  &:hover {
-    background-color: #e68a00;
-  }
-`;
+const ActionButton = FormButton;
+const PrintButton = FormButton;
 
 
 
@@ -1114,13 +1062,13 @@ export const EDOBEmergencyReports: React.FC = () => {
               <FilterGroup>
                 <FilterLabel>Filter By Primary Incidents:</FilterLabel>
                 <div ref={primaryDropdownRef} style={{ position: 'relative', display: 'inline-block' }}>
-                  <button
+                  <FormButton
                     type="button"
                     onClick={() => setPrimaryDropdownOpen(o => !o)}
-                    style={{ padding: '8px 12px', border: '2px solid #1177BB', borderRadius: 6, background: '#fff', color: '#1177BB', fontWeight: 'bold', cursor: 'pointer' }}
+                    $variant="secondary"
                   >
                     Filter Primary ({selectedPrimaryIncidents.length ? selectedPrimaryIncidents.length : 'All'})
-                  </button>
+                  </FormButton>
                   {primaryDropdownOpen && (
                     <div style={{ position: 'absolute', top: '100%', left: 0, zIndex: 20, background: '#fff', border: '1px solid #ddd', borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.15)', minWidth: 280, padding: 8, maxHeight: 280, overflowY: 'auto' }}>
                       <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
@@ -1141,13 +1089,13 @@ export const EDOBEmergencyReports: React.FC = () => {
               <FilterGroup>
                 <FilterLabel>Filter By Secondary Incidents:</FilterLabel>
                 <div ref={secondaryDropdownRef} style={{ position: 'relative', display: 'inline-block' }}>
-                  <button
+                  <FormButton
                     type="button"
                     onClick={() => setSecondaryDropdownOpen(o => !o)}
-                    style={{ padding: '8px 12px', border: '2px solid #1177BB', borderRadius: 6, background: '#fff', color: '#1177BB', fontWeight: 'bold', cursor: 'pointer' }}
+                    $variant="secondary"
                   >
                     Filter Secondary ({selectedSecondaryIncidents.length ? selectedSecondaryIncidents.length : 'All'})
-                  </button>
+                  </FormButton>
                   {secondaryDropdownOpen && (
                     <div style={{ position: 'absolute', top: '100%', left: 0, zIndex: 20, background: '#fff', border: '1px solid #ddd', borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.15)', minWidth: 280, padding: 8, maxHeight: 280, overflowY: 'auto' }}>
                       <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
@@ -1168,13 +1116,13 @@ export const EDOBEmergencyReports: React.FC = () => {
               <FilterGroup>
                 <FilterLabel>Filter By Location:</FilterLabel>
                 <div ref={locationDropdownRef} style={{ position: 'relative', display: 'inline-block' }}>
-                  <button
+                  <FormButton
                     type="button"
                     onClick={() => setLocationDropdownOpen(o => !o)}
-                    style={{ padding: '8px 12px', border: '2px solid #1177BB', borderRadius: 6, background: '#fff', color: '#1177BB', fontWeight: 'bold', cursor: 'pointer' }}
+                    $variant="secondary"
                   >
                     Filter Locations ({selectedLocations.length ? selectedLocations.length : 'All'})
-                  </button>
+                  </FormButton>
                   {locationDropdownOpen && (
                     <div style={{ position: 'absolute', top: '100%', left: 0, zIndex: 20, background: '#fff', border: '1px solid #ddd', borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.15)', minWidth: 280, padding: 8, maxHeight: 280, overflowY: 'auto' }}>
                       <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
@@ -1202,7 +1150,7 @@ export const EDOBEmergencyReports: React.FC = () => {
               </FilterGroup>
               <FilterGroup>
                 <FilterLabel style={{ visibility: 'hidden' }}>Refresh</FilterLabel>
-                <button type="button" onClick={handleClearAllFilters} style={{ padding: '8px 12px', border: '1px solid #ccc', borderRadius: 6, background: '#f7f7f7', cursor: 'pointer' }}>Refresh</button>
+                <FormButton type="button" onClick={handleClearAllFilters}>Refresh</FormButton>
               </FilterGroup>
             </LeftControls>
             

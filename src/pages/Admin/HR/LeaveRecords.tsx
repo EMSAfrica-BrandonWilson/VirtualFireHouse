@@ -5,6 +5,15 @@ import { useNavigate } from 'react-router-dom';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF } from '../../../utils/pdfReportHelper';
+import { usePageImage } from '../../../hooks/usePageImage';
+import {
+  FormButton,
+  FormInput,
+  FormLabel,
+  FormPanel,
+  FormSectionTitle,
+  FormSelect
+} from '../../../components/forms/FormDesignSystem';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -16,6 +25,58 @@ const Section = styled.section`
   margin-bottom: 2rem;
 `;
 
+const FlexRow = styled.div`
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+  }
+`;
+
+const Column = styled.div`
+  flex: 1;
+  min-width: 0;
+`;
+
+const ImageColumn = styled.div`
+  width: 240px;
+  display: flex;
+  justify-content: center;
+
+  @media (max-width: 768px) {
+    width: 100%;
+  }
+`;
+
+const HeaderImage = styled.img`
+  width: 224px;
+  max-width: 224px;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+`;
+
+const ImagePlaceholder = styled.div`
+  width: 224px;
+  height: 160px;
+  border-radius: 8px;
+  background: #f5f5f5;
+  color: #666;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+`;
+
+const Paragraph = styled.p`
+  font-size: 125%;
+  letter-spacing: 1.25px;
+  line-height: 25px;
+  text-align: justify;
+  margin-bottom: 15px;
+`;
+
 const Title = styled.h1`
   font-size: 2.2rem;
   color: #FF9900;
@@ -23,12 +84,7 @@ const Title = styled.h1`
   margin-bottom: 10px;
 `;
 
-const SubTitle = styled.h2`
-  font-size: 1.5rem;
-  color: #1177BB;
-  font-weight: bold;
-  margin-bottom: 15px;
-`;
+const SubTitle = FormSectionTitle;
 
 const Divider = styled.hr`
   width: 100%;
@@ -37,27 +93,10 @@ const Divider = styled.hr`
   margin: 15px 0;
 `;
 
-const PrintButton = styled.button`
-  background-color: #FF9900;
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 500;
-  margin-bottom: 20px;
-  transition: all 0.3s ease;
-  
-  &:hover:not(:disabled) {
-    background-color: #E68A00;
-    transform: translateY(-1px);
-  }
-  
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+const PrintButton = styled(FormButton)`
+  min-height: 40px;
+  align-self: end;
+  margin: 0;
 `;
 
 const ErrorMessage = styled.div`
@@ -119,8 +158,13 @@ const TableHeaderCell = styled.th`
   font-weight: 600;
   font-size: 14px;
   border-right: 1px solid rgba(255, 255, 255, 0.2);
-  
+
+  &:first-child {
+    width: 22%;
+  }
+
   &:last-child {
+    width: 170px;
     border-right: none;
   }
 `;
@@ -145,48 +189,33 @@ const TableCell = styled.td`
   font-size: 14px;
   border-right: 1px solid #eee;
   vertical-align: middle;
-  
+
+  &:first-child {
+    width: 22%;
+  }
+
   &:last-child {
+    width: 170px;
     border-right: none;
   }
 `;
 
-const ActionButton = styled.button<{ $variant?: 'primary' | 'secondary' | 'tertiary' | 'danger' }>`
-  background-color: ${props => 
-    props.$variant === 'primary' ? '#1177BB' : 
-    props.$variant === 'secondary' ? '#FF9900' : 
-    props.$variant === 'danger' ? '#dc3545' :
-    '#6c757d'
-  };
-  color: white;
-  border: none;
-  padding: 6px 12px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 500;
-  margin-right: 5px;
-  transition: all 0.3s ease;
-  
-  &:hover {
-    background-color: ${props => 
-      props.$variant === 'primary' ? '#0f5c99' : 
-      props.$variant === 'secondary' ? '#e08800' : 
-      props.$variant === 'danger' ? '#c82333' :
-      '#5a6268'
-    };
-    transform: translateY(-1px);
-  }
+const TableActions = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 `;
 
-const FormSection = styled.div`
-  background: linear-gradient(to bottom, #f8f9fa 0%, #e9ecef 100%);
-  padding: 25px;
-  border-radius: 8px;
-  margin-bottom: 25px;
-  border: 2px solid #1177BB;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+const ActionButton = styled(FormButton)<{ $legacyVariant?: 'primary' | 'secondary' | 'danger' }>`
+  min-height: 28px !important;
+  padding: 4px 8px !important;
+  margin-right: 0;
+  font-size: 12px !important;
 `;
+
+const FormSection = FormPanel;
 
 const FormGrid = styled.div`
   display: grid;
@@ -205,56 +234,9 @@ const FormGroup = styled.div`
   gap: 5px;
 `;
 
-const FormLabel = styled.label`
-  font-weight: 600;
-  color: #333;
-  font-size: 14px;
-`;
-
-const FormInput = styled.input`
-  padding: 10px 12px;
-  border: 2px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
-  transition: border-color 0.3s ease;
-  
-  &:focus {
-    outline: none;
-    border-color: #1177BB;
-  }
-  
-  &:disabled {
-    background-color: #e9ecef;
-    cursor: not-allowed;
-  }
-  
-  &.error {
-    border-color: #dc3545;
-  }
-`;
-
-const FormSelect = styled.select`
-  padding: 10px 12px;
-  border: 2px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
-  transition: border-color 0.3s ease;
-  background-color: white;
-  
-  &:focus {
-    outline: none;
-    border-color: #1177BB;
-  }
-  
-  &:disabled {
-    background-color: #e9ecef;
-    cursor: not-allowed;
-  }
-  
-  &.error {
-    border-color: #dc3545;
-  }
-`;
+const StandardFormLabel = FormLabel;
+const StandardFormInput = FormInput;
+const StandardFormSelect = FormSelect;
 
 const ButtonRow = styled.div`
   display: flex;
@@ -302,12 +284,7 @@ const SearchContainer = styled.div`
   position: relative;
 `;
 
-const FilterSection = styled.div`
-  background: #f8f9fa;
-  padding: 20px;
-  border-radius: 8px;
-  margin-bottom: 20px;
-  border: 2px solid #e9ecef;
+const FilterSection = styled(FormPanel)`
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 15px;
@@ -323,43 +300,21 @@ const FilterGroup = styled.div`
   gap: 5px;
 `;
 
-const FilterLabel = styled.label`
-  font-weight: 600;
-  color: #333;
-  font-size: 13px;
+const FilterLabel = StandardFormLabel;
+const FilterSelect = StandardFormSelect;
+
+const FilterActions = styled.div`
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
+  padding-top: 5px;
+  border-top: 1px solid #C9D7E5;
 `;
 
-const FilterSelect = styled.select`
-  padding: 8px 12px;
-  border: 2px solid #ddd;
-  border-radius: 4px;
-  font-size: 13px;
-  transition: border-color 0.3s ease;
-  background-color: white;
-  
-  &:focus {
-    outline: none;
-    border-color: #1177BB;
-  }
-`;
-
-const ClearFiltersButton = styled.button`
-  background-color: #6c757d;
-  color: white;
-  border: none;
-  padding: 8px 16px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  height: fit-content;
-  align-self: end;
-  
-  &:hover:not(:disabled) {
-    background-color: #5a6268;
-    transform: translateY(-1px);
-  }
+const ClearFiltersButton = styled(FormButton).attrs({ $variant: 'secondary' })`
+  min-height: 40px;
 `;
 
 const SearchResults = styled.div<{ $visible: boolean }>`
@@ -453,6 +408,7 @@ const LEAVE_TYPES = [
 
 export const LeaveRecords: React.FC = () => {
   const navigate = useNavigate();
+  const { imageUrl: headerImageUrl, loading: headerLoading } = usePageImage('leave-records', '/images/HR.png');
   const [leaveRecords, setLeaveRecords] = useState<LeaveRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>('');
@@ -482,6 +438,7 @@ export const LeaveRecords: React.FC = () => {
   
   // Filter state variables
   const [filters, setFilters] = useState({
+    employeeNumber: '',
     rank: '',
     leaveType: ''
   });
@@ -526,10 +483,12 @@ export const LeaveRecords: React.FC = () => {
 
   // Filtered records based on current filter values
   const filteredRecords = leaveRecords.filter(record => {
+    const matchesEmployeeNumber = !filters.employeeNumber.trim()
+      || String(record.employee_number).toLowerCase().includes(filters.employeeNumber.trim().toLowerCase());
     const matchesRank = !filters.rank || record.employee_rank === filters.rank;
     const matchesLeaveType = !filters.leaveType || record.leave_type === filters.leaveType;
-    
-    return matchesRank && matchesLeaveType;
+
+    return matchesEmployeeNumber && matchesRank && matchesLeaveType;
   });
 
   // Handle filter changes
@@ -543,6 +502,7 @@ export const LeaveRecords: React.FC = () => {
   // Clear all filters
   const clearAllFilters = () => {
     setFilters({
+      employeeNumber: '',
       rank: '',
       leaveType: ''
     });
@@ -1163,8 +1123,32 @@ export const LeaveRecords: React.FC = () => {
   return (
     <MainContent aria-label="Main content">
       <Section>
-        <Title>Leave Records</Title>
-        <Divider />
+        <div style={{ marginTop: '10px' }}>
+          <FlexRow>
+            <Column>
+              <Title>Leave Records</Title>
+              <Divider />
+              <Paragraph>
+                Review, filter, edit, and export recorded employee leave. Maintain accurate leave dates, leave types, and supporting certificate details for personnel administration and reporting.
+              </Paragraph>
+            </Column>
+            <ImageColumn>
+              {headerLoading ? (
+                <ImagePlaceholder>Loading image...</ImagePlaceholder>
+              ) : headerImageUrl ? (
+                <HeaderImage
+                  src={headerImageUrl}
+                  alt="Leave Records"
+                  onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
+                    e.currentTarget.src = '/images/HR.png';
+                  }}
+                />
+              ) : (
+                <ImagePlaceholder>No image available</ImagePlaceholder>
+              )}
+            </ImageColumn>
+          </FlexRow>
+        </div>
 
         {error && <ErrorMessage>{error}</ErrorMessage>}
         {success && <SuccessMessage>{success}</SuccessMessage>}
@@ -1349,6 +1333,17 @@ export const LeaveRecords: React.FC = () => {
         {/* Filter Section */}
         <FilterSection>
           <FilterGroup>
+            <FilterLabel htmlFor="filter-employee-number">Emp#</FilterLabel>
+            <StandardFormInput
+              id="filter-employee-number"
+              type="search"
+              value={filters.employeeNumber}
+              onChange={(e) => handleFilterChange('employeeNumber', e.target.value)}
+              placeholder="Search employee number..."
+            />
+          </FilterGroup>
+
+          <FilterGroup>
             <FilterLabel htmlFor="filter-rank">Rank</FilterLabel>
             <FilterSelect
               id="filter-rank"
@@ -1380,17 +1375,17 @@ export const LeaveRecords: React.FC = () => {
             </FilterSelect>
           </FilterGroup>
 
-          <ClearFiltersButton onClick={clearAllFilters}>
-            Clear All Filters
-          </ClearFiltersButton>
-          
-          <PrintButton 
-            onClick={generatePDF} 
-            disabled={isGeneratingPDF || filteredRecords.length === 0}
-            style={{ margin: 0 }}
-          >
-            {isGeneratingPDF ? 'Generating PDF...' : 'Generate PDF Report'}
-          </PrintButton>
+          <FilterActions>
+            <ClearFiltersButton onClick={clearAllFilters}>
+              Clear All Filters
+            </ClearFiltersButton>
+            <PrintButton
+              onClick={generatePDF}
+              disabled={isGeneratingPDF || filteredRecords.length === 0}
+            >
+              {isGeneratingPDF ? 'Generating PDF...' : 'Generate PDF Report'}
+            </PrintButton>
+          </FilterActions>
         </FilterSection>
         
         {loading ? (
@@ -1408,7 +1403,7 @@ export const LeaveRecords: React.FC = () => {
             <TableHeader>
               <tr>
                 <TableHeaderCell>Employee Name</TableHeaderCell>
-                <TableHeaderCell>Emp #</TableHeaderCell>
+                <TableHeaderCell>Emp#</TableHeaderCell>
                 <TableHeaderCell>Rank</TableHeaderCell>
                 <TableHeaderCell>Leave Type</TableHeaderCell>
                 <TableHeaderCell>First Leave Date</TableHeaderCell>
@@ -1428,24 +1423,21 @@ export const LeaveRecords: React.FC = () => {
                   <TableCell>{formatDate(record.last_leave_date)}</TableCell>
                   <TableCell>{record.total_leave_days}</TableCell>
                   <TableCell>
-                    <ActionButton 
-                      $variant="secondary"
-                      onClick={() => handleEdit(record)}
-                    >
-                      Edit
-                    </ActionButton>
-                    {record.file_url && (
-                      <ActionButton 
-                        onClick={() => handleOpen(record)}
-                        style={{ 
-                          backgroundColor: '#007bff',
-                          marginLeft: '5px'
-                        }}
-                        title="View Certificate"
+                    <TableActions>
+                      <ActionButton
+                        onClick={() => handleEdit(record)}
                       >
-                        View Certificate
+                        Edit
                       </ActionButton>
-                    )}
+                      {record.file_url && (
+                        <ActionButton
+                          onClick={() => handleOpen(record)}
+                          title="View Certificate"
+                        >
+                          View Certificate
+                        </ActionButton>
+                      )}
+                    </TableActions>
                   </TableCell>
                 </TableRow>
               ))}

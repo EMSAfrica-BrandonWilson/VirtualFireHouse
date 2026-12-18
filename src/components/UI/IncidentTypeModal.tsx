@@ -350,6 +350,21 @@ const SuccessMessage = styled.div`
   font-size: 14px;
 `;
 
+const blockedMessage = 'No changes were saved. You may not have permission to change incident types, or the item no longer exists.';
+
+// Supabase errors are plain objects, not Error instances
+const describeError = (err: unknown, fallback: string): string => {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === 'object') {
+    const { message, details, hint, code } = err as Record<string, unknown>;
+    const text = [message, details, hint].filter((part): part is string => typeof part === 'string' && part.length > 0).join(' ');
+    if (code === '42501') return `${fallback}: permission denied by the database security policy. Run the incident types write-policy migration. ${text}`.trim();
+    if (code === '23505') return `${fallback}: an incident type with this display name already exists.`;
+    if (text) return `${fallback}: ${text}${code ? ` (code ${String(code)})` : ''}`;
+  }
+  return fallback;
+};
+
 export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
   isOpen,
   onClose,
@@ -425,21 +440,53 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
       setError(null);
       setSuccess(null);
 
-      const { error } = await supabase
+      const { data: deleted, error } = await supabase
         .from('03_ecc_01_edob_02_incident_types')
         .delete()
-        .in('id', selectedIds);
+        .in('id', selectedIds)
+        .select('id');
       if (error) throw error;
+      if (!deleted || deleted.length === 0) throw new Error(blockedMessage);
 
       await loadIncidentTypes();
       onIncidentTypesUpdate();
       setSelectedIds([]);
 
-      setSuccess(`Deleted ${selectedIds.length} incident type(s).`);
+      setSuccess(`Deleted ${deleted.length} incident type(s).`);
       setTimeout(() => { setSuccess(null); setError(null); }, 3000);
     } catch (err) {
       console.error('Bulk delete failed:', err);
-      setError('Failed to bulk delete incident types.');
+      setError(describeError(err, 'Failed to bulk delete incident types'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (type: IncidentType) => {
+    if (!confirm(`Delete the incident type "${type.display_name}"? This cannot be undone.`)) return;
+
+    try {
+      setLoading(true);
+      setError(null);
+      setSuccess(null);
+
+      const { data: deleted, error } = await supabase
+        .from('03_ecc_01_edob_02_incident_types')
+        .delete()
+        .eq('id', type.id)
+        .select('id');
+      if (error) throw error;
+      if (!deleted || deleted.length === 0) throw new Error(blockedMessage);
+
+      if (editingType?.id === type.id) resetForm();
+      await loadIncidentTypes();
+      onIncidentTypesUpdate();
+
+      setSuccess(`Deleted "${type.display_name}".`);
+      setTimeout(() => setSuccess(null), 3000);
+    } catch (err) {
+      console.error('Delete failed:', err);
+      setError(describeError(err, 'Failed to delete incident type'));
     } finally {
       setLoading(false);
     }
@@ -471,6 +518,7 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
     setShowForm(true);
     setError(null);
     setSuccess(null);
+    setTimeout(() => document.getElementById('display_name')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 0);
   };
 
   
@@ -486,8 +534,8 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
     try {
       setLoading(true);
       setError(null);
+      let message = 'Incident type created successfully!';
 
-      
       if (editingType) {
         // Update existing
         const { data, error } = await supabase
@@ -501,12 +549,11 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
             is_active: formData.is_active
           })
           .eq('id', editingType.id)
-          .select()
-          .single();
+          .select('id');
 
         if (error) throw error;
-
-        return { data, error: null };
+        if (!data || data.length === 0) throw new Error(blockedMessage);
+        message = 'Incident type updated successfully!';
       } else {
         // Create new (supports comma-separated multi-add on Name, with duplicate prevention)
         const raw = formData.name.trim();
@@ -522,7 +569,7 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
           if (existingNames.has(singleName.toLowerCase()) || existingDisplayNames.has(singleDisplay.toLowerCase())) {
             throw new Error('Duplicate detected. Name or Incident Display Name already exists.');
           }
-          const { data, error } = await supabase
+          const { error } = await supabase
             .from('03_ecc_01_edob_02_incident_types')
             .insert([{ 
               name: singleName,
@@ -531,13 +578,9 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
               description: formData.description.trim() || null,
               color_code: formData.color_code,
               is_active: formData.is_active
-            }])
-            .select()
-            .single();
+            }]);
 
           if (error) throw error;
-
-          return { data, error: null };
         } else {
           // Multi-add path
           const seenLower = new Set<string>();
@@ -572,13 +615,11 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
             }
           }
 
-          setSuccess(`Added ${successCount} item(s). ${failCount > 0 ? `Skipped/failed: ${failCount}.` : ''}`.trim());
+          message = `Added ${successCount} item(s). ${failCount > 0 ? `Skipped/failed: ${failCount}.` : ''}`.trim();
         }
       }
 
-      if (!success) {
-        setSuccess(`Incident type ${editingType ? 'updated' : 'created'} successfully!`);
-      }
+      setSuccess(message);
       await loadIncidentTypes();
       onIncidentTypesUpdate();
       
@@ -586,7 +627,7 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
       setTimeout(() => setSuccess(null), 3000);
     } catch (err) {
       console.error('Failed to save incident type:', err);
-      setError(err instanceof Error ? err.message : 'Failed to save incident type');
+      setError(describeError(err, 'Failed to save incident type'));
     } finally {
       setLoading(false);
     }
@@ -757,6 +798,9 @@ export const IncidentTypeModal: React.FC<IncidentTypeModalProps> = ({
                   </TypeStatus>
                   <ActionButton $variant="edit" onClick={() => handleEdit(type)} disabled={loading}>
                     Edit
+                  </ActionButton>
+                  <ActionButton $variant="delete" onClick={() => handleDelete(type)} disabled={loading}>
+                    Delete
                   </ActionButton>
                 </ActionButtons>
               </TypeItem>
