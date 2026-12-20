@@ -27,8 +27,6 @@ export const FormGlobalStyles = createGlobalStyle`
     border-radius: 3px;
     background: white;
     color: ${formColors.text};
-    font-family: 'Segoe UI Variable Display', 'Poppins', Arial, sans-serif;
-    font-size: 14px;
   }
 
   form:not(.no-form-design) input:focus,
@@ -45,9 +43,19 @@ export const FormGlobalStyles = createGlobalStyle`
   form:not(.no-form-design) label,
   .form-design label {
     color: ${formColors.blue};
-    font-family: 'Segoe UI Variable Display', 'Poppins', Arial, sans-serif;
-    font-size: 14px;
-    font-weight: bold;
+  }
+
+  /* Form controls also occur outside form elements in existing pages and dialogs. */
+  label, legend, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']),
+  select, textarea, form p, .form-design p {
+    font-family: 'Segoe UI Variable Display', 'Poppins', Arial, sans-serif !important;
+    font-size: 1.40625rem !important;
+    letter-spacing: 1.25px !important;
+    line-height: 25px !important;
+  }
+
+  label {
+    font-weight: normal !important;
   }
 
   form:not(.no-form-design) fieldset {
@@ -117,8 +125,6 @@ export const FormLabel = styled.label`
   display: block;
   margin-bottom: 8px;
   color: ${formColors.blue};
-  font-size: 14px;
-  font-weight: bold;
 `;
 
 const controlStyles = `
@@ -129,7 +135,6 @@ const controlStyles = `
   border-radius: 3px;
   background: white;
   color: ${formColors.text};
-  font-size: 14px;
 
   &:focus {
     border-color: ${formColors.blue};

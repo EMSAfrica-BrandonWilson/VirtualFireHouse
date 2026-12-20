@@ -198,6 +198,13 @@ async function fetchRoleMembers(shiftId: any, rankIds: number[] | null) {
   return (data || []).map(toRoleMember).filter((member: any) => member.full_name);
 }
 
+async function fetchCrewMembers(shiftId: any) {
+  const { data, error } = await supabase.from('02_admin_staff_9_ranks').select('id, code').in('code', ['FF', 'AA']);
+  if (error) throw error;
+  if (!data || data.length !== 2) throw new Error('Firefighter and ambulance attendant ranks could not be found');
+  return fetchRoleMembers(shiftId, data.map(rank => rank.id));
+}
+
 async function fetchStaffMembers(shiftId: any) {
   let staffQuery = supabase
     .from('staff_basic_info')
@@ -345,7 +352,7 @@ export const DutyRosterCapturing: React.FC = () => {
       const [oic, drivers, crew, staff] = await Promise.all([
         guard('Officers', () => fetchRoleMembers(shiftId, null)),
         guard('Drivers', () => fetchRoleMembers(shiftId, [51])),
-        guard('Crew', () => fetchRoleMembers(shiftId, [5])),
+        guard('Crew', () => fetchCrewMembers(shiftId)),
         guard('Staff', () => fetchStaffMembers(shiftId))
       ]);
       if (cancelled) return;
@@ -452,8 +459,8 @@ export const DutyRosterCapturing: React.FC = () => {
   const staffSource = (field: StaffField) => {
     if (field === 'officer') return oicMembers;
     const roleMembers = field === 'driver' ? driverMembers : crewMembers;
-    if (roleMembers.length > 0) return roleMembers;
-    return field === 'crew1' || field === 'crew2' ? staffMembers.filter(s => String(s?.rank_id ?? '').trim() === '5') : staffMembers;
+    if (roleMembers.length > 0 || field === 'crew1' || field === 'crew2') return roleMembers;
+    return staffMembers;
   };
 
   const getStaffOptions = (field: StaffField) => {

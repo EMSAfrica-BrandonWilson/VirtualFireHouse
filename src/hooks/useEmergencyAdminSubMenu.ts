@@ -8,7 +8,7 @@ import { useAdminCheck } from './useAdminCheck';
  */
 const targetPages = [
   '/admin/image-management',
-  '/admin/user-role-management',
+  '/admin/system-admin/user-role-management',
   '/admin/register/staff',
   '/admin/register/vehicles',
   '/admin/register/staff-dropdown-management',
@@ -29,7 +29,7 @@ export const useEmergencyAdminSubMenu = () => {
     const isTargetPage = targetPages.some(page => location.pathname === page);
     
     // For User Role Management, must be System Administrator
-    if (location.pathname === '/admin/user-role-management' && !isSystemAdmin) {
+    if (location.pathname === '/admin/system-admin/user-role-management' && !isSystemAdmin) {
       return false;
     }
     

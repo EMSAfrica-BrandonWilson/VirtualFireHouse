@@ -1,12 +1,3 @@
-/**
- * VFH A4 PDF Document Landscape Layout - Helper Functions
- * 
- * Implements the standardized PDF formatting logic according to 
- * the "VFH A4 PDF Document Landscape Layout" specification v1.0.
- * 
- * Specification: /docs/VFH_A4_PDF_Document_Landscape_Layout_Specification.md
- */
-
 import jsPDF from 'jspdf';
 import { PDF_REPORT_CONFIG } from './pdfReportConfig';
 import { getActiveApplicationHeaderName, getActiveApplicationHeaderSubtitle } from './applicationHeader';

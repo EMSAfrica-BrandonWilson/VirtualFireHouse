@@ -4,9 +4,10 @@ import { LeftPane, ContentPane, VerticalMenuItem } from '../DevExpressStyles';
 import { EnhancedRightPane } from '../UI/EnhancedRightPane';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useUI } from '../../contexts/UIContext';
-import { useAdminCheck } from '../../hooks/useAdminCheck';
+import { useSystemAdminAccess } from '../../hooks/useSystemAdminAccess';
 import { useUserFireStations } from '../../hooks/useUserFireStations';
 import { useUserFireStationMenuItems } from '../../hooks/useUserFireStationMenuItems';
+import { systemAdminEntry, systemAdminMenuItems } from './adminMenuItems';
 
 
 
@@ -31,7 +32,7 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
   if (currentPath.startsWith('/pdf-viewer/')) {
     const pdfSourceSection = sessionStorage.getItem('pdf_source_section');
     const pdfSourcePath = sessionStorage.getItem('pdf_source_path');
-    
+
     if (pdfSourceSection && pdfSourcePath) {
       // Use the stored source path to determine menu items for precise sub-menus
       return getLeftMenuItems(pdfSourcePath, isSystemAdmin, userFireStations, userFireStationMenuItems);
@@ -56,6 +57,10 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
   
   // Emergency Administration Module with comprehensive menu structure
   if (currentPath.startsWith('/admin')) {
+    if (currentPath === '/admin/system-admin' || currentPath.startsWith('/admin/system-admin/')) {
+      return systemAdminMenuItems(isSystemAdmin);
+    }
+
     // Main admin sections
     if (currentPath === '/admin') {
       return [
@@ -65,8 +70,7 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
         { name: 'regulatory-docs', path: '/admin/regulatory-docs', text: 'Regulatory Documents' },
         { name: 'sops', path: '/admin/sops', text: 'Std Operating Procedures' },
         { name: 'orders', path: '/admin/orders', text: 'Station Orders' },
-
-        ...(isSystemAdmin ? [{ name: 'user-role-management', path: '/admin/user-role-management', text: 'User Role Management' }] : []),
+        ...systemAdminEntry(isSystemAdmin),
       ];
     }
     
@@ -118,8 +122,8 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
       ];
     }
     
-    // Standard Operating Procedures - show main admin menu
-    if (currentPath.startsWith('/admin/sops')) {
+    // SOP and Station Orders pages show the main admin menu.
+    if (currentPath.startsWith('/admin/sops') || currentPath.startsWith('/admin/orders')) {
       return [
         { name: 'register', path: '/admin/register', text: 'Register Your Service' },
         { name: 'hr', path: '/admin/hr', text: 'Human Resources Section' },
@@ -127,23 +131,10 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
         { name: 'regulatory-docs', path: '/admin/regulatory-docs', text: 'Regulatory Documents' },
         { name: 'sops', path: '/admin/sops', text: 'Std Operating Procedures' },
         { name: 'orders', path: '/admin/orders', text: 'Station Orders' },
-        ...(isSystemAdmin ? [{ name: 'user-role-management', path: '/admin/user-role-management', text: 'User Role Management' }] : []),
+        ...systemAdminEntry(isSystemAdmin),
       ];
     }
-    
-    // Station Orders - show main admin menu
-    if (currentPath.startsWith('/admin/orders')) {
-      return [
-        { name: 'register', path: '/admin/register', text: 'Register Your Service' },
-        { name: 'hr', path: '/admin/hr', text: 'Human Resources Section' },
-        { name: 'finance', path: '/admin/finance', text: 'Finance Section' },
-        { name: 'regulatory-docs', path: '/admin/regulatory-docs', text: 'Regulatory Documents' },
-        { name: 'sops', path: '/admin/sops', text: 'Std Operating Procedures' },
-        { name: 'orders', path: '/admin/orders', text: 'Station Orders' },
-        ...(isSystemAdmin ? [{ name: 'user-role-management', path: '/admin/user-role-management', text: 'User Role Management' }] : []),
-      ];
-    }
-    
+
     // Register section - Department sub-menu
     if (currentPath.startsWith('/admin/register/department')) {
       return [
@@ -285,10 +276,10 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
       ];
     }
 
-    // Emergency Incident Management sub-menu
+    // Incident Management sub-menu
     if (currentPath.startsWith('/control/emergency-incident-logging')) {
       return [
-        { name: 'emergency-incident-management-main', path: '/control/emergency-incident-logging', text: 'Emergency Incident Management' },
+        { name: 'emergency-incident-management-main', path: '/control/emergency-incident-logging', text: 'Incident Management' },
         { name: 'incident-call-taking', path: '/control/emergency-incident-logging/call-taking', text: 'Incident Call Taking' },
         { name: 'incident-call-dispatching', path: '/control/emergency-incident-logging/dispatching', text: 'Incident Call Dispatching' },
         { name: 'responding-resources', path: '/control/emergency-incident-logging/resources', text: 'Responding Resources' },
@@ -340,8 +331,8 @@ const getLeftMenuItems = (currentPath: string, isSystemAdmin: boolean = false, u
     return [
       { name: 'daily-occurrence-book', path: '/control/daily-occurrence-book', text: 'Daily Occurrence Book' },
       { name: 'daily-duty-rostering', path: '/control/daily-duty-rostering', text: 'Daily Duty Rostering' },
-      { name: 'emergency-incident-logging', path: '/control/emergency-incident-logging', text: 'Emergency Incident Management' },
-      { name: 'emergency-incident-reports', path: '/control/emergency-incident-reports', text: 'Emergency Incident Reports' },
+      { name: 'emergency-incident-logging', path: '/control/emergency-incident-logging', text: 'Incident Management' },
+      { name: 'emergency-incident-reports', path: '/control/emergency-incident-reports', text: 'Incident Reports' },
       { name: 'ecc-checklists', path: '/control/ecc-checklists', text: 'ECC Checklists' },
       { name: 'notams', path: '/control/notams', text: 'NOTAMs' },
     ];
@@ -491,7 +482,7 @@ export const MainMaster: React.FC<MainMasterProps> = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAccessDeniedPage } = useUI();
-  const { isSystemAdmin } = useAdminCheck();
+  const { allowed: isSystemAdmin } = useSystemAdminAccess();
   const { fireStations } = useUserFireStations();
   const { menuItems: userFireStationMenuItems } = useUserFireStationMenuItems();
   const [activeProfileSection, setActiveProfileSection] = useState('profile');

@@ -1,8 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import styled from 'styled-components';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
+import { clearIncidentDrafts } from '../../lib/incidentDrafts';
 
 // Styled Components Definitions
 const MainContent = styled.main`
@@ -148,22 +149,6 @@ const Select = styled.select`
 
 // removed ActionButton (no longer used)
 
-const EmergencyButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #dc3545;
-  color: white;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  
-  &:hover { background-color: #c82333; }
-  &:active { transform: translateY(1px); }
-`;
-
 const ButtonRow = styled.div`
   display: flex;
   gap: 12px;
@@ -227,6 +212,7 @@ const InlineFormGrid = styled.div`
 
 export const IncidentCallTaking: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { imageUrl, loading: imageLoading } = usePageImage('incident-call-taking', '/images/ControlRoom.png');
   const [formData, setFormData] = useState(() => {
     const persisted = localStorage.getItem('vfh_call_taking_form');
@@ -267,8 +253,9 @@ export const IncidentCallTaking: React.FC = () => {
   const [otherActivatedRemote, setOtherActivatedRemote] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState<string>('');
+  const [dispatching, setDispatching] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
-  const callerNameRef = useRef<HTMLInputElement | null>(null);
   const [callTakerOptions, setCallTakerOptions] = useState<{ staff_id: string; full_name: string }[]>([]);
 
   React.useEffect(() => {
@@ -289,30 +276,6 @@ export const IncidentCallTaking: React.FC = () => {
     loadCallTakers();
   }, []);
 
-  const getLocalDateString = () => {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-
-  const getLocalTimeString = () => {
-    const d = new Date();
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    return `${hh}:${mm}`;
-  };
-
-  const getNextIncidentSequence = () => {
-    const key = 'vfh_incident_sequence';
-    const currentRaw = localStorage.getItem(key);
-    const current = currentRaw ? parseInt(currentRaw, 10) : 0;
-    const next = isNaN(current) ? 1 : current + 1;
-    localStorage.setItem(key, String(next));
-    return String(next).padStart(5, '0');
-  };
-
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     if (name === 'shiftOnDuty') {
@@ -332,49 +295,7 @@ export const IncidentCallTaking: React.FC = () => {
     });
   };
 
-  
-
-  const initiateNewIncident = () => {
-    const dateStr = getLocalDateString();
-    const timeStr = getLocalTimeString();
-    const seqStr = getNextIncidentSequence();
-    const incidentNumberStr = `${dateStr} ${timeStr} ${seqStr}`;
-
-    const nextForm = {
-      callerName: formData.callerName || '',
-      callerPhone: formData.callerPhone || '',
-      incidentType: formData.incidentType || '',
-      location: formData.location || '',
-      description: formData.description || '',
-      priority: 'Medium',
-      dateTime: `${dateStr}T${timeStr}`,
-      shiftOnDuty: formData.shiftOnDuty,
-      callTaker: formData.callTaker,
-      incidentDate: dateStr,
-      incidentTime: timeStr,
-      incidentNumber: incidentNumberStr,
-      callName: formData.callName || '',
-      callerNumber: formData.callerNumber || '',
-      secondCaller: formData.secondCaller || '',
-      secondCallerNumber: formData.secondCallerNumber || '',
-      incidentCategory: formData.incidentCategory || '',
-      incidentSubCategory: formData.incidentSubCategory || '',
-      streetNo: formData.streetNo || '',
-      streetName: formData.streetName || '',
-      suburb: formData.suburb || ''
-    };
-    setFormData(nextForm);
-    localStorage.setItem('vfh_call_taking_form', JSON.stringify(nextForm));
-    setIsActiveIncident(true);
-    setTimeout(() => callerNameRef.current?.focus(), 0);
-  };
-
   const cancelIncident = () => {
-    const key = 'vfh_incident_sequence';
-    const currentRaw = localStorage.getItem(key);
-    const current = currentRaw ? parseInt(currentRaw, 10) : 0;
-    const prev = isNaN(current) ? 0 : Math.max(0, current - 1);
-    localStorage.setItem(key, String(prev));
     const cleared = {
       callerName: '',
       callerPhone: '',
@@ -383,8 +304,8 @@ export const IncidentCallTaking: React.FC = () => {
       description: '',
       priority: 'Medium',
       dateTime: '',
-      shiftOnDuty: formData.shiftOnDuty,
-      callTaker: formData.callTaker,
+      shiftOnDuty: '',
+      callTaker: '',
       incidentDate: '',
       incidentTime: '',
       incidentNumber: '',
@@ -399,11 +320,18 @@ export const IncidentCallTaking: React.FC = () => {
       suburb: ''
     };
     setFormData(cleared);
-    localStorage.setItem('vfh_call_taking_form', JSON.stringify(cleared));
     setIsActiveIncident(false);
   };
 
   const dispatchIncident = async () => {
+    if (dispatching) return;
+    const requiredFields = [formData.incidentNumber, formData.incidentDate, formData.incidentTime, formData.shiftOnDuty, formData.callTaker, formData.callName, formData.callerNumber, formData.incidentCategory, formData.streetName, formData.suburb];
+    if (requiredFields.some((value) => !value || !String(value).trim())) {
+      alert('Complete all required call-taking fields before dispatching the incident.');
+      return;
+    }
+
+    setDispatching(true);
     try {
       const payload = {
         incident_number: formData.incidentNumber,
@@ -433,9 +361,12 @@ export const IncidentCallTaking: React.FC = () => {
 
       localStorage.setItem('vfh_current_incident_number', formData.incidentNumber);
       localStorage.setItem('vfh_call_taking_form', JSON.stringify(formData));
+      window.dispatchEvent(new Event('vfh-incident-status-changed'));
       navigate('/control/emergency-incident-logging/dispatching');
     } catch (e: any) {
       alert(`Unexpected error saving incident: ${e?.message || e}`);
+    } finally {
+      setDispatching(false);
     }
   };
 
@@ -446,21 +377,27 @@ export const IncidentCallTaking: React.FC = () => {
   }, [formData.incidentNumber]);
   
   React.useEffect(() => {
-    if (!formData.incidentNumber) {
-      const fixed = '2025-12-10 00:22 00016';
-      const next = {
-        ...formData,
-        incidentNumber: fixed,
-        incidentDate: fixed.slice(0, 10),
-        incidentTime: fixed.slice(11, 16)
+    const selected = location.state?.selectedIncident;
+    if (!selected || typeof selected.incidentNumber !== 'string' || typeof selected.incidentDate !== 'string' || typeof selected.incidentTime !== 'string') return;
+
+    setFormData((previous: typeof formData) => {
+      const next = previous.incidentNumber === selected.incidentNumber ? previous : {
+        ...previous,
+        callerName: '', callerPhone: '', incidentType: '', location: '', description: '',
+        priority: 'Medium', dateTime: `${selected.incidentDate}T${selected.incidentTime}`,
+        incidentNumber: selected.incidentNumber, incidentDate: selected.incidentDate,
+        incidentTime: selected.incidentTime, source: 'edob', callName: '', callerNumber: '', secondCaller: '',
+        secondCallerNumber: '', incidentCategory: 'Emergency', incidentSubCategory: '',
+        streetNo: '', streetName: '', suburb: ''
       };
-      setFormData(next);
       localStorage.setItem('vfh_call_taking_form', JSON.stringify(next));
-      localStorage.setItem('vfh_current_incident_number', fixed);
-      setIsActiveIncident(true);
-    }
-  }, [formData]);
-  
+      return next;
+    });
+    localStorage.setItem('vfh_current_incident_number', selected.incidentNumber);
+    setIsActiveIncident(true);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state, location.pathname, navigate]);
+
   React.useEffect(() => {
     const inc = formData.incidentNumber || localStorage.getItem('vfh_current_incident_number') || '';
     if (!inc) { setOtherActivatedLocal(false); return; }
@@ -537,9 +474,10 @@ export const IncidentCallTaking: React.FC = () => {
   
   const confirmCancellation = async () => {
     const inc = formData.incidentNumber || localStorage.getItem('vfh_current_incident_number') || '';
-    if (!inc || !cancelReason) return;
+    if (!inc || !cancelReason || cancelling) return;
+    setCancelling(true);
     try {
-      const payload: any = {
+      const payload = {
         incident_number: inc,
         cancel_reason: cancelReason,
         cancelled_at: new Date().toISOString(),
@@ -553,13 +491,21 @@ export const IncidentCallTaking: React.FC = () => {
         alert(`Failed to record cancellation: ${error.message}`);
         return;
       }
-      try { localStorage.removeItem('vfh_call_taking_form'); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-      try { localStorage.setItem('vfh_current_incident_number', ''); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       cancelIncident();
       setShowCancelModal(false);
+      window.dispatchEvent(new Event('vfh-incident-status-changed'));
+      try {
+        clearIncidentDrafts(localStorage, inc);
+      } catch (error) {
+        console.error('Failed to clear incident drafts:', error);
+        alert('The incident was cancelled, but its local form drafts could not all be cleared.');
+        return;
+      }
       alert('Incident cancelled and recorded');
-    } catch (e: any) {
-      alert(`Unexpected error recording cancellation: ${e?.message || e}`);
+    } catch (error) {
+      alert(`Unexpected error recording cancellation: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -582,7 +528,7 @@ export const IncidentCallTaking: React.FC = () => {
                   Cancel Incident
                 </h3>
                 <p style={{ color: '#333', marginBottom: '16px' }}>
-                  Select the reason for cancellation. The incident number will be recorded with the selected reason to support false alarm reporting.
+                  Cancel incident {formData.incidentNumber}? Confirming will clear its form drafts and remove the incident number from the status list. The cancellation and its reason will be recorded for false alarm reporting.
                 </p>
                 <div role="group" aria-label="Cancellation reason" style={{ display: 'grid', gap: '8px', marginBottom: '18px' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -620,6 +566,7 @@ export const IncidentCallTaking: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowCancelModal(false)}
+                    disabled={cancelling}
                     style={{ padding: '10px 18px', border: 'none', borderRadius: '6px', fontWeight: 'bold', backgroundColor: '#6c757d', color: 'white' }}
                   >
                     Back
@@ -627,10 +574,10 @@ export const IncidentCallTaking: React.FC = () => {
                   <button
                     type="button"
                     onClick={confirmCancellation}
-                    disabled={!cancelReason}
-                    style={{ padding: '10px 18px', border: 'none', borderRadius: '6px', fontWeight: 'bold', backgroundColor: '#dc3545', color: 'white', opacity: cancelReason ? 1 : 0.6, cursor: cancelReason ? 'pointer' : 'not-allowed' }}
+                    disabled={!cancelReason || cancelling}
+                    style={{ padding: '10px 18px', border: 'none', borderRadius: '6px', fontWeight: 'bold', backgroundColor: '#dc3545', color: 'white', opacity: cancelReason && !cancelling ? 1 : 0.6, cursor: cancelReason && !cancelling ? 'pointer' : 'not-allowed' }}
                   >
-                    Confirm Cancellation
+                    {cancelling ? 'Cancelling...' : 'Confirm Cancellation'}
                   </button>
                 </div>
               </div>
@@ -642,7 +589,7 @@ export const IncidentCallTaking: React.FC = () => {
               <Divider aria-hidden="true" />
               
               <Paragraph>
-                Record initial incident call details including caller information, incident type, location and a concise description. This intake step initiates the incident lifecycle and ensures accurate data capture for dispatch and subsequent operational tracking. Ensure the incident number is captured immediately and shown for context across call taking, dispatching, and responding resources.
+                Record initial incident call details including caller information, incident type, location and a concise description. This initiates the incident lifecycle and ensures accurate data capture for dispatch and subsequent operational tracking. Ensure the incident number is captured immediately and shown for context across call taking, dispatching, and responding resources.
               </Paragraph>
             </Column>
             <ImageColumn>
@@ -661,21 +608,6 @@ export const IncidentCallTaking: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px', display: 'flex', alignItems: 'flex-end', gap: '16px', justifyContent: 'space-between' }}>
-            <EmergencyButton onClick={initiateNewIncident} data-screenshot-exclude="true">Initiate a New Emergency Incident</EmergencyButton>
-            <Input
-              type="text"
-              id="incidentNumber"
-              name="incidentNumber"
-              value={formData.incidentNumber}
-              onChange={handleInputChange}
-              required
-              placeholder="yyyy-mm-dd hh:mm 00001"
-              style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }}
-              readOnly
-              data-screenshot-exclude="true"
-            />
-          </div>
 
           <div id="callTakingDataSection">
           <div style={{ marginTop: '12px' }}>
@@ -718,7 +650,7 @@ export const IncidentCallTaking: React.FC = () => {
                 <Input type="tel" id="callerNumber" name="callerNumber" value={formData.callerNumber} onChange={handleInputChange} required placeholder="e.g., +966-XX-XXXXXXX" disabled={!isActiveIncident} />
               </FormGroup>
               <FormGroup>
-                <Label htmlFor="secondCaller">2nd Caller</Label>
+                <Label htmlFor="secondCaller">2nd Caller Name</Label>
                 <Input id="secondCaller" name="secondCaller" value={formData.secondCaller} onChange={handleInputChange} placeholder="Enter 2nd caller name" disabled={!isActiveIncident} />
               </FormGroup>
               <FormGroup>
@@ -752,6 +684,20 @@ export const IncidentCallTaking: React.FC = () => {
                   <option value="Other">Other</option>
                 </Select>
               </FormGroup>
+              <FormGroup style={{ gridColumn: '-2 / -1' }} data-screenshot-exclude="true">
+                <Label htmlFor="incidentNumber">Emergency Incident Number</Label>
+                <Input
+                  type="text"
+                  id="incidentNumber"
+                  name="incidentNumber"
+                  value={formData.incidentNumber}
+                  onChange={handleInputChange}
+                  required
+                  placeholder="yyyy-mm-dd hh:mm:ss 0001"
+                  style={{ fontWeight: 'bold', color: '#dc3545' }}
+                  readOnly
+                />
+              </FormGroup>
             </InlineFormGrid>
           </div>
 
@@ -776,8 +722,8 @@ export const IncidentCallTaking: React.FC = () => {
         </div>
       </Section>
       <ButtonRow>
-        <CancelButton onClick={openCancelModal} disabled={!isActiveIncident || otherActivatedLocal || otherActivatedRemote}>Cancel Incident</CancelButton>
-        <DispatchButton onClick={dispatchIncident} disabled={!isActiveIncident}>Dispatch Incident</DispatchButton>
+        <CancelButton onClick={openCancelModal} disabled={dispatching || !isActiveIncident || otherActivatedLocal || otherActivatedRemote}>Cancel Incident</CancelButton>
+        <DispatchButton onClick={dispatchIncident} disabled={dispatching || !isActiveIncident}>{dispatching ? 'Dispatching...' : 'Dispatch Incident'}</DispatchButton>
       </ButtonRow>
     </MainContent>
   );

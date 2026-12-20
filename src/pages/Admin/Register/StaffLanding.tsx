@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../hooks/usePageImage';
 import { supabase } from '../../../lib/supabase';
+import { getStaffImportErrorMessage } from './staffImportError';
+import { parseStaffImport } from './staffImportFile';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -150,149 +152,11 @@ export const StaffLanding: React.FC = () => {
   // Bulk import state
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<{ total: number; success: number; failed: number }>({ total: 0, success: 0, failed: 0 });
-  const [importErrors, setImportErrors] = useState<string[]>([]);
   const [selectedImportFile, setSelectedImportFile] = useState<File | null>(null);
   const [importFileName, setImportFileName] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [success, setSuccess] = useState<string>('');
   const [deduping, setDeduping] = useState(false);
-
-  const normalizeKey = (key: string) => key.toLowerCase().replace(/[\s_]+/g, '');
-
-  const normalizeRow = (row: Record<string, any>) => {
-    const norm: Record<string, any> = {};
-    Object.entries(row).forEach(([k, v]) => { norm[normalizeKey(String(k))] = v; });
-    return norm;
-  };
-
-  const getEdgeErrorMessage = (error: any, data: any): string | null => {
-    try {
-      // Prefer structured error from function response
-      if (data && data.error && data.error.message) return String(data.error.message);
-      // Supabase error context often contains raw body
-      const body = error?.context?.body;
-      if (body) {
-        if (typeof body === 'string') {
-          try {
-            const parsed = JSON.parse(body);
-            if (parsed?.error?.message) return String(parsed.error.message);
-          } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-          return body;
-        }
-        if (body?.error?.message) return String(body.error.message);
-      }
-      // Fallback to error message
-      if (error?.message) return String(error.message);
-      return null;
-    } catch {
-      return null;
-    }
-  };
-
-  const parseCSVRows = async (text: string): Promise<Record<string, any>[]> => {
-    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
-    if (lines.length === 0) return [];
-    const headers = lines[0].split(',').map(h => normalizeKey(h));
-    const rows: Record<string, any>[] = [];
-    for (let i = 1; i < lines.length; i++) {
-      const cols = lines[i].split(',');
-      const row: Record<string, any> = {};
-      headers.forEach((h, idx) => { row[h] = (cols[idx] || '').trim(); });
-      rows.push(row);
-    }
-    return rows;
-  };
-
-  const parseFileRows = async (file: File): Promise<Record<string, any>[]> => {
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext === 'csv') {
-      const text = await file.text();
-      return parseCSVRows(text);
-    }
-    const XLSX = await import('xlsx');
-    const data = await file.arrayBuffer();
-    const workbook = XLSX.read(data, { type: 'array' });
-    const sheetName = workbook.SheetNames[0];
-    const sheet = workbook.Sheets[sheetName];
-    const raw: any[] = XLSX.utils.sheet_to_json(sheet, { header: 1 });
-    if (!raw || raw.length === 0) return [];
-    const headers = (raw[0] as any[]).map(h => normalizeKey(String(h || '')));
-    const rows: Record<string, any>[] = [];
-    for (let i = 1; i < raw.length; i++) {
-      const r = raw[i] as any[];
-      const row: Record<string, any> = {};
-      headers.forEach((h, idx) => { row[h] = r[idx]; });
-      rows.push(row);
-    }
-    return rows;
-  };
-
-  const toId = (v: any): number | null => {
-    const n = Number(v);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  };
-
-  const toISODate = (v: any): string | null => {
-    if (!v) return null;
-    const d = new Date(v);
-    return isNaN(d.getTime()) ? null : d.toISOString().split('T')[0];
-  };
-
-  const fetchLookups = async () => {
-    const lookups: any = { deptByName: {}, stationByName: {}, rankByName: {}, shiftByName: {} };
-    try {
-      // Departments via edge function
-      const { data: deptResp, error: deptErr } = await supabase.functions.invoke('get-departments', { method: 'GET' });
-      const departments = deptErr ? [] : (deptResp?.data?.departments || []);
-      departments.forEach((d: any) => { lookups.deptByName[(d.dept_name || '').toLowerCase().trim()] = d.id; });
-
-      // Fire stations
-      const { data: stations } = await supabase.from('fire_stations_vfh').select('id, fire_station_name');
-      (stations || []).forEach((s: any) => { lookups.stationByName[(s.fire_station_name || '').toLowerCase().trim()] = s.id; });
-
-      // Ranks
-      const { data: ranks } = await supabase.from('ranks').select('id, name');
-      (ranks || []).forEach((r: any) => { lookups.rankByName[(r.name || '').toLowerCase().trim()] = r.id; });
-
-      // Operational shifts
-      const { data: shifts } = await supabase.from('02_admin_register_fd2_operational_shifts').select('id, shift_name');
-      (shifts || []).forEach((sh: any) => { lookups.shiftByName[(sh.shift_name || '').toLowerCase().trim()] = sh.id; });
-    } catch  {
-      // proceed with what we have
-    }
-    return lookups;
-  };
-
-  const mapRowToPayload = (row: Record<string, any>, lookups: any) => {
-    const norm: Record<string, any> = {};
-    Object.entries(row).forEach(([k, v]) => { norm[normalizeKey(String(k))] = v; });
-
-    // Required fields for Basic Info: DepartmentId/Name, StationId/Name, EmployeeNumber
-    const departmentId = toId(norm.departmentid) || lookups.deptByName[(norm.departmentname || '').toLowerCase().trim()] || null;
-    const stationId = toId(norm.firestationid) || lookups.stationByName[(norm.stationname || norm.firestationname || '').toLowerCase().trim()] || null;
-
-    // Optional lookups
-    const operationalShiftId = toId(norm.operationalshiftid) || lookups.shiftByName[(norm.operationalshiftname || norm.shiftname || '').toLowerCase().trim()] || null;
-    const rankId = (norm.rankid as string) || lookups.rankByName[(norm.rankname || '').toLowerCase().trim()] || null;
-
-    return {
-      employeeNumber: norm.employeenumber || '',
-      nationalIdNumber: norm.nationalidnumber || norm.idnumber || '',
-      firstName: norm.firstname || '',
-      middleName: norm.middlename || '',
-      lastName: norm.lastname || '',
-      dateOfBirth: toISODate(norm.dateofbirth),
-      gender: norm.gender || '',
-      nationality: norm.nationality || '',
-      telephoneNumber: norm.telephonenumber || norm.phonenumber || '',
-      emailAddress: norm.emailaddress || norm.email || '',
-      employmentStartDate: toISODate(norm.employmentstartdate || norm.hiredate),
-      departmentId,
-      stationId,
-      operationalShiftId,
-      rankId,
-    };
-  };
 
   const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
@@ -305,78 +169,22 @@ export const StaffLanding: React.FC = () => {
       setError('Please select an Excel/CSV file to import.');
       return;
     }
-    setImportErrors([]);
+    setImportProgress({ total: 0, success: 0, failed: 0 });
     setSuccess('');
     setError('');
     setImporting(true);
     try {
-      const rows = await parseFileRows(selectedImportFile);
-      const lookups = await fetchLookups();
-      let successCount = 0;
-      let failedCount = 0;
-      setImportProgress({ total: rows.length, success: 0, failed: 0 });
-      for (let i = 0; i < rows.length; i++) {
-        const norm = normalizeRow(rows[i]);
-        const payload = mapRowToPayload(norm, lookups);
-
-        const rowErrors: string[] = [];
-        if (!payload.departmentId) {
-          const deptName = (norm.departmentname || '').toString().trim();
-          rowErrors.push(deptName ? `Unknown DepartmentName '${deptName}'` : 'Missing DepartmentId/DepartmentName');
-        }
-        if (!payload.stationId) {
-          const stationName = (norm.stationname || norm.firestationname || '').toString().trim();
-          rowErrors.push(stationName ? `Unknown StationName '${stationName}'` : 'Missing FireStationId/StationName');
-        }
-        if (!payload.employeeNumber) rowErrors.push('Missing EmployeeNumber');
-
-        if (rowErrors.length > 0) {
-          setImportErrors(prev => [...prev, `Row ${i + 1}: ${rowErrors.join('; ')}`]);
-          failedCount++;
-          setImportProgress(prev => ({ ...prev, failed: prev.failed + 1 }));
-          continue;
-        }
-        try {
-          const { data, error } = await supabase.functions.invoke('staff-multi-form-crud', {
-            method: 'POST',
-            body: {
-              action: 'create',
-              table: 'staff_basic_info',
-              data: {
-                employee_number: payload.employeeNumber,
-                national_id_number: payload.nationalIdNumber || null,
-                first_name: payload.firstName || null,
-                middle_name: payload.middleName || null,
-                last_name: payload.lastName || null,
-                date_of_birth: payload.dateOfBirth || null,
-                gender: payload.gender || null,
-                nationality: payload.nationality || null,
-                telephone_number: payload.telephoneNumber || null,
-                email_address: payload.emailAddress || null,
-                employment_start_date: payload.employmentStartDate || null,
-                fire_dept_id: payload.departmentId,
-                fire_station_id: payload.stationId,
-                operational_shift_id: payload.operationalShiftId,
-                rank_id: payload.rankId || null
-              }
-            }
-          });
-          if (error || !data?.data) {
-            const msg = getEdgeErrorMessage(error, data) || 'Unknown error';
-            throw new Error(msg);
-          }
-          successCount++;
-          setImportProgress(prev => ({ ...prev, success: prev.success + 1 }));
-        } catch (err: any) {
-          setImportErrors(prev => [...prev, `Row ${i + 1}: ${err.message || 'Failed to import'}`]);
-          failedCount++;
-          setImportProgress(prev => ({ ...prev, failed: prev.failed + 1 }));
-        }
-      }
-      setSuccess(`Basic Info import complete. ${successCount} succeeded, ${failedCount} failed.`);
-    } catch (err: any) {
-      console.error('Import error:', err);
-      setError(err.message || 'Failed to import staff basic info from file');
+      const extension = selectedImportFile.name.split('.').pop()?.toLowerCase() || '';
+      const data = extension === 'csv' ? await selectedImportFile.text() : await selectedImportFile.arrayBuffer();
+      const rows = parseStaffImport(data, extension);
+      const { data: processed, error: importError } = await supabase.rpc('import_staff_basic_info', { import_rows: rows });
+      if (importError) throw new Error(importError.message);
+      if (processed !== rows.length) throw new Error('The server returned an unexpected import count. Verify the records before retrying.');
+      setImportProgress({ total: rows.length, success: processed, failed: 0 });
+      setSuccess(`Import complete. ${processed} staff records created or updated; ranks were not imported and no staff were deleted.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to import staff basic info';
+      setError(`${message.replace(/[.!?]+$/, '')}. No rows were saved if the import was rejected by the server.`);
     } finally {
       setImporting(false);
     }
@@ -407,7 +215,7 @@ export const StaffLanding: React.FC = () => {
           .order('created_at', { ascending: true });
 
         if (listErr) {
-          const msg = getEdgeErrorMessage(listErr, null) || 'Failed to list staff records for fallback dedupe';
+          const msg = await getStaffImportErrorMessage(listErr, null) || 'Failed to list staff records for fallback dedupe';
           throw new Error(msg);
         }
 
@@ -433,7 +241,7 @@ export const StaffLanding: React.FC = () => {
               body: { table: '02_admin_staff_1_registration', id: del.staff_id, idColumn: 'staff_id' }
             });
             if (delErr) {
-              const msg = getEdgeErrorMessage(delErr, null) || `Failed to delete staff_id=${del.staff_id}`;
+              const msg = await getStaffImportErrorMessage(delErr, null) || `Failed to delete staff_id=${del.staff_id}`;
               throw new Error(msg);
             }
             deletedCount++;
@@ -491,10 +299,13 @@ export const StaffLanding: React.FC = () => {
       <Section aria-labelledby="bulk-import">
         <SubTitle id="bulk-import">Bulk Staff Import (Excel/CSV)</SubTitle>
         <Paragraph>
-          Upload an Excel (.xlsx/.xls) or CSV file with columns like
-          <code> DepartmentId, StaffIdNumber, FirstName, LastName </code>. You may also use names such as
-          <code> DepartmentName, StationName, PositionName, RankName</code>; we’ll match them to IDs.
+          Import staff Basic Info from an Excel (.xlsx/.xls) or CSV file. Put column headers in the first row and one staff member on each following row. For Excel files, only the first worksheet is imported.
         </Paragraph>
+        <p><strong>Required columns:</strong> <code>EmployeeNumber</code>, either <code>DepartmentId</code> or <code>DepartmentName</code>, and either <code>FireStationId</code>, <code>StationName</code> or <code>FireStationName</code>.</p>
+        <p><strong>Optional columns:</strong> <code>FirstName</code>, <code>MiddleName</code>, <code>LastName</code>, <code>NationalIdNumber</code> (or <code>IdNumber</code>), <code>DateOfBirth</code>, <code>Gender</code>, <code>Nationality</code>, <code>TelephoneNumber</code> (or <code>PhoneNumber</code>), <code>EmailAddress</code> (or <code>Email</code>), and <code>EmploymentStartDate</code> (or <code>HireDate</code>).</p>
+        <p><strong>Optional assignment:</strong> <code>OperationalShiftId</code>, <code>OperationalShiftName</code> or <code>ShiftName</code>. Rank and position information is not imported. Existing staff ranks remain unchanged; new staff will have no rank assigned.</p>
+        <p>Use existing numeric IDs or matching names for departments, stations and shifts. Names are case-insensitive; a station must belong to the selected department. Unknown or ambiguous assignments cause the import to fail. Enter dates as <code>YYYY-MM-DD</code> and keep employee and ID numbers as text to preserve leading zeroes.</p>
+        <p>Matching employee numbers are updated and new employee numbers are created. Blank optional fields leave existing values unchanged. Staff not in the file are not deleted. If any row fails, no rows are saved.</p>
         {error && <ErrorMessage>{error}</ErrorMessage>}
         {success && <SuccessMessage>{success}</SuccessMessage>}
         <FlexRow>
@@ -521,18 +332,6 @@ export const StaffLanding: React.FC = () => {
             {(importing || importProgress.total > 0) && (
               <div style={{ marginTop: '10px', color: '#1177BB' }}>
                 Progress: {importProgress.success} succeeded, {importProgress.failed} failed of {importProgress.total}
-              </div>
-            )}
-          </Column>
-          <Column $width="48%">
-            {importErrors.length > 0 && (
-              <div style={{ marginTop: '10px' }}>
-                <SubTitle style={{ fontSize: '1rem' }}>Import Errors</SubTitle>
-                <ul style={{ color: '#c33' }}>
-                  {importErrors.map((msg, idx) => (
-                    <li key={idx}>{msg}</li>
-                  ))}
-                </ul>
               </div>
             )}
           </Column>

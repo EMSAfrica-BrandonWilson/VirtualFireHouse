@@ -1,7 +1,8 @@
 import React from 'react';
 import styled from 'styled-components';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useAdminCheck } from '../../hooks/useAdminCheck';
+import { useSystemAdminAccess } from '../../hooks/useSystemAdminAccess';
+import { systemAdminEntry } from './adminMenuItems';
 
 const SubMenuContainer = styled.div<{ $isVisible: boolean }>`
   position: fixed;
@@ -106,7 +107,7 @@ export const EmergencyAdminSubMenu: React.FC<EmergencyAdminSubMenuProps> = ({
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isSystemAdmin } = useAdminCheck();
+  const { allowed: isSystemAdmin } = useSystemAdminAccess();
 
   // Emergency Administration menu items
   const adminMenuItems = [
@@ -118,7 +119,7 @@ export const EmergencyAdminSubMenu: React.FC<EmergencyAdminSubMenuProps> = ({
     { name: 'sops', path: '/admin/sops', text: 'Standard Operating Procedures' },
     { name: 'orders', path: '/admin/orders', text: 'Station Orders' },
     { name: 'image-management', path: '/admin/image-management', text: 'Image Management' },
-    ...(isSystemAdmin ? [{ name: 'user-role-management', path: '/admin/user-role-management', text: 'User Role Management' }] : []),
+    ...systemAdminEntry(isSystemAdmin),
   ];
 
   const handleMenuClick = (path: string) => {

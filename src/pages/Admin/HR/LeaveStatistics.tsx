@@ -127,20 +127,11 @@ const Section = styled.section`
   margin-bottom: 2rem;
 `;
 
-const HeaderSection = styled.section`
-  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-  padding: 30px;
-  border-radius: 15px;
-  margin-bottom: 30px;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
-`;
-
 const Title = styled.h1`
-  font-size: 2.5rem;
+  font-size: 2.2rem;
   color: #FF9900;
   font-weight: bold;
   margin-bottom: 10px;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
 `;
 
 const SubTitle = styled.h2`
@@ -163,18 +154,15 @@ const Paragraph = styled.p`
   line-height: 25px;
   text-align: justify;
   margin-bottom: 15px;
-  color: #333;
 `;
 
 const HeaderFlex = styled.div`
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 30px;
-  
+  align-items: flex-start;
+  gap: 20px;
+
   @media (max-width: 768px) {
     flex-direction: column;
-    align-items: center;
   }
 `;
 
@@ -182,41 +170,29 @@ const ImageColumn = styled.div`
   width: 240px;
   display: flex;
   justify-content: center;
-  align-items: flex-start;
-  
+
   @media (max-width: 768px) {
     width: 100%;
-    justify-content: center;
-    margin-top: 20px;
   }
 `;
 
 const HeaderImage = styled.img`
   width: 224px;
-  height: auto;
   max-width: 224px;
+  height: auto;
   border-radius: 8px;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
-  
-  &:hover {
-    transform: scale(1.05);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-  }
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
 const ImagePlaceholder = styled.div`
   width: 224px;
   height: 160px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   border-radius: 8px;
+  background: #f5f5f5;
+  color: #666;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-  font-weight: bold;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
 `;
 
 // Control Panel Components
@@ -1066,7 +1042,7 @@ const calculateEnhancedStatistics = (leaveData: LeaveData[]): LeaveStatisticsDat
 
 export const LeaveStatistics: React.FC = () => {
   const navigate = useNavigate();
-  const { imageUrl, loading: imageLoading } = usePageImage('leave-statistics', '/images/HR.png');
+  const { imageUrl, loading: imageLoading } = usePageImage('leave-records', '/images/HR.png');
   const { userProfile, getDisplayName } = useAuth();
   
   // State management
@@ -1505,39 +1481,39 @@ export const LeaveStatistics: React.FC = () => {
 
   return (
     <MainContent>
-      <HeaderSection>
-        <HeaderFlex>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <Title>Leave Statistics Dashboard</Title>
-            <Divider />
-            <Paragraph>
-              Comprehensive analytics and insights into leave management patterns, usage trends, and departmental analysis. 
-              This advanced dashboard provides detailed visualizations and metrics to support data-driven HR decisions and 
-              workforce planning with real-time monitoring capabilities.
-            </Paragraph>
-            <div style={{ marginTop: '15px', fontSize: '0.9rem', color: '#666' }}>
-              📊 Last updated: {lastRefresh.toLocaleString()} | 
-              📋 {leaveData.length} total records | 
-              🏢 {departments.length} departments
+      <Section>
+        <div style={{ marginTop: '10px' }}>
+          <HeaderFlex>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Title>Leave Statistics Dashboard</Title>
+              <Divider />
+              <Paragraph>
+                View leave trends and breakdowns by leave type, department, and approval status to support workforce planning.
+              </Paragraph>
+              <div style={{ marginTop: '15px', fontSize: '0.9rem', color: '#666' }}>
+                📊 Last updated: {lastRefresh.toLocaleString()} |{' '}
+                📋 {leaveData.length} total records |{' '}
+                🏢 {departments.length} departments
+              </div>
             </div>
-          </div>
-          <ImageColumn>
-            {imageLoading ? (
-              <ImagePlaceholder>Loading...</ImagePlaceholder>
-            ) : imageUrl ? (
-              <HeaderImage 
-                src={imageUrl} 
-                alt="Leave Statistics Dashboard" 
-                onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
-                  e.currentTarget.src = '/images/HR.png';
-                }}
-              />
-            ) : (
-              <ImagePlaceholder>📊 Statistics</ImagePlaceholder>
-            )}
-          </ImageColumn>
-        </HeaderFlex>
-      </HeaderSection>
+            <ImageColumn>
+              {imageLoading ? (
+                <ImagePlaceholder>Loading image...</ImagePlaceholder>
+              ) : imageUrl ? (
+                <HeaderImage
+                  src={imageUrl}
+                  alt="Leave Records"
+                  onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
+                    e.currentTarget.src = '/images/HR.png';
+                  }}
+                />
+              ) : (
+                <ImagePlaceholder>No image available</ImagePlaceholder>
+              )}
+            </ImageColumn>
+          </HeaderFlex>
+        </div>
+      </Section>
 
       <ControlPanel>
         <ControlGrid>

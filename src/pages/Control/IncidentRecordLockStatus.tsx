@@ -280,6 +280,7 @@ export const IncidentRecordLockStatus: React.FC = () => {
       if (error) {
         throw new Error(error.message);
       }
+      window.dispatchEvent(new Event('vfh-incident-status-changed'));
       navigate('/control/emergency-incident-logging/report');
     } catch (e: any) {
       console.error('Save error:', e);

@@ -132,7 +132,7 @@ export const Register: React.FC = () => {
           for (const adminEmail of adminEmails) {
             await supabase.functions.invoke('email-pdf', {
               method: 'POST',
-              body: { to: adminEmail, subject: 'New VirtualFireHouse Access Request', message: `A new user has requested access: ${requesterName} (${requesterEmail}). Approve at /admin/user-role-management.` }
+              body: { to: adminEmail, subject: 'New VirtualFireHouse Access Request', message: `A new user has requested access: ${requesterName} (${requesterEmail}). Approve at /admin/system-admin/user-role-management.` }
             });
           }
         } catch { /* Best-effort operation; errors are intentionally ignored. */ }

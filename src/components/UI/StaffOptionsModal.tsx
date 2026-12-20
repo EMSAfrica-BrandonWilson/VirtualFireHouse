@@ -244,7 +244,7 @@ const ToggleButton = styled.button<{ $active: boolean }>`
 `;
 
 interface Position { id: number; name: string; description: string; active: boolean; }
-interface Rank { id: string; name: string; code: string; level: number; description: string; is_active: boolean; }
+interface Rank { id: number; name: string; code: string; level: number; description: string; is_active: boolean; }
 interface EmergencyContactRelationship { id: number; name: string; active: boolean; }
 interface EmploymentStatus { id: number; name: string; description: string; active: boolean; }
 interface OperationalShift { id: number; shift_name: string; description?: string; start_time?: string; end_time?: string; shift_start_date?: string; shift_duration?: number; color?: string; active: boolean; }
@@ -277,24 +277,13 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
     setLoading(true);
     setError('');
     try {
-      const { data, error } = await supabase.functions.invoke('dropdown-options-crud', { method: 'GET' });
       if (type === 'ranks') {
-        const ranksFromEdge = (!error && data) ? ((data?.data?.ranks || []) as Rank[]) : [];
-        if (ranksFromEdge && ranksFromEdge.length > 0) {
-          const sortedRanks = [...ranksFromEdge].sort((a: any, b: any) => {
-            const la = typeof a.level === 'number' ? a.level : 0;
-            const lb = typeof b.level === 'number' ? b.level : 0;
-            return la - lb;
-          });
-          setItems(sortedRanks as Item[]);
-        } else {
-          const { data: ranks, error: ranksErr } = await supabase
-            .from('02_admin_staff_9_ranks')
-            .select('id, name, code, level, description, is_active')
-            .order('level', { ascending: true });
-          if (ranksErr) throw new Error(ranksErr.message || 'Failed to load ranks');
-          setItems(((ranks || []) as any) as Item[]);
-        }
+        const { data: ranks, error: ranksErr } = await supabase
+          .from('02_admin_staff_9_ranks')
+          .select('id, name, code, level, description, is_active')
+          .order('level', { ascending: true });
+        if (ranksErr) throw new Error(ranksErr.message || 'Failed to load ranks');
+        setItems(ranks || []);
       } else if (type === 'operational_shifts') {
         const { data: shifts, error: shiftsErr } = await supabase
           .from('02_admin_register_fd2_operational_shifts')
@@ -308,6 +297,7 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
           name: s.shift_name // Map shift_name to name for display consistency if needed, though getItemName handles it
         })) as Item[]);
       } else {
+        const { data, error } = await supabase.functions.invoke('dropdown-options-crud', { method: 'GET' });
         if (!error && data) {
           const map: Record<DropdownType, Item[]> = {
             positions: (data?.data?.positions || []) as Position[],
@@ -403,8 +393,10 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
               code: formData.code?.trim(),
               level: formData.level
             })
-            .eq('id', editingId);
-          if (upErr) throw new Error(upErr.message || 'Failed to update Rank');
+            .eq('code', editingId)
+            .select('code')
+            .single();
+          if (upErr) throw new Error(upErr.code === '23505' ? 'This rank code is already in use. Choose a unique code.' : upErr.message || 'Failed to update Rank');
         } else {
           const { error: insErr } = await supabase
             .from('02_admin_staff_9_ranks')
@@ -415,7 +407,7 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
               level: formData.level,
               is_active: true
             }]);
-          if (insErr) throw new Error(insErr.message || 'Failed to create Rank');
+          if (insErr) throw new Error(insErr.code === '23505' ? 'This rank code is already in use. Choose a unique code.' : insErr.message || 'Failed to create Rank');
         }
       } else if (type === 'operational_shifts') {
         const shiftData = {
@@ -461,6 +453,8 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
       setSuccess(`${getSingularName()} ${isEditing ? 'updated' : 'created'} successfully!`);
       if (!isEditing) {
         setFormData({ name: '', description: '', code: '', level: 0, start_time: '', end_time: '', shift_start_date: '', shift_duration: 8, color: '#1177BB' });
+      } else if (type === 'ranks') {
+        setEditingId(formData.code?.trim() || null);
       }
       await loadData();
       onOptionsUpdate?.();
@@ -484,7 +478,7 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
       color: 'color' in item ? (item as any).color || '#1177BB' : '#1177BB'
     });
     setIsEditing(true);
-    setEditingId((item as any).id);
+    setEditingId(type === 'ranks' ? (item as Rank).code : item.id);
     setError('');
     setSuccess('');
   };
@@ -507,7 +501,9 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
         const { error: delErr } = await supabase
           .from('02_admin_staff_9_ranks')
           .delete()
-          .eq('id', id);
+          .eq('code', id)
+          .select('code')
+          .single();
         if (delErr) throw new Error(delErr.message || `Failed to delete ${getSingularName()}`);
       } else if (type === 'operational_shifts') {
         const { error: delErr } = await supabase
@@ -540,7 +536,9 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
         const { error: upErr } = await supabase
           .from('02_admin_staff_9_ranks')
           .update({ is_active: !currentActive })
-          .eq('id', id);
+          .eq('code', id)
+          .select('code')
+          .single();
         if (upErr) throw new Error(upErr.message || `Failed to ${!currentActive ? 'activate' : 'deactivate'} ${getSingularName()}`);
       } else if (type === 'operational_shifts') {
         const { error: upErr } = await supabase
@@ -589,8 +587,8 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
             {type === 'ranks' && (
               <>
                 <FormColumn $flex="1">
-                  <Label htmlFor="code">Code *</Label>
-                  <TextInput id="code" type="text" value={formData.code || ''} onChange={e => setFormData(prev => ({ ...prev, code: e.target.value }))} disabled={loading} />
+                  <Label htmlFor="code">Code * (max 10 characters)</Label>
+                  <TextInput id="code" type="text" maxLength={10} value={formData.code || ''} onChange={e => setFormData(prev => ({ ...prev, code: e.target.value }))} disabled={loading} />
                 </FormColumn>
                 <FormColumn $flex="1">
                   <Label htmlFor="level">Level *</Label>
@@ -661,7 +659,7 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr key={(item as any).id}>
+                <tr key={type === 'ranks' ? (item as Rank).code : item.id}>
                   <td>{getItemName(item)}</td>
                   {type === 'ranks' && <td>{(item as any).code || ''}</td>}
                   {type === 'ranks' && <td>{(item as any).level ?? ''}</td>}
@@ -670,7 +668,7 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
                     <ToggleButton
                       type="button"
                       $active={getActiveStatus(item)}
-                      onClick={() => handleToggleActive((item as any).id, getActiveStatus(item), getItemName(item))}
+                      onClick={() => handleToggleActive(type === 'ranks' ? (item as Rank).code : item.id, getActiveStatus(item), getItemName(item))}
                       disabled={loading}
                     >
                       {getActiveStatus(item) ? 'Active' : 'Inactive'}
@@ -680,10 +678,10 @@ export const StaffOptionsModal: React.FC<StaffOptionsModalProps> = ({ isOpen, ty
                     <EditButton type="button" onClick={() => handleEdit(item)} disabled={loading}>Edit</EditButton>
                     <DeleteButton
                       type="button"
-                      onClick={() => handleDelete((item as any).id, getItemName(item))}
-                      disabled={loading || deletingIds.has((item as any).id)}
+                      onClick={() => handleDelete(type === 'ranks' ? (item as Rank).code : item.id, getItemName(item))}
+                      disabled={loading || deletingIds.has(type === 'ranks' ? (item as Rank).code : item.id)}
                     >
-                      {deletingIds.has((item as any).id) ? 'Deleting…' : 'Delete'}
+                      {deletingIds.has(type === 'ranks' ? (item as Rank).code : item.id) ? 'Deleting…' : 'Delete'}
                     </DeleteButton>
                   </td>
                 </tr>

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF } from '../../../utils/pdfReportHelper';
+import { usePageImage } from '../../../hooks/usePageImage';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -14,6 +15,58 @@ const MainContent = styled.main`
 
 const Section = styled.section`
   margin-bottom: 2rem;
+`;
+
+const FlexRow = styled.div`
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+  }
+`;
+
+const Column = styled.div`
+  flex: 1;
+  min-width: 0;
+`;
+
+const ImageColumn = styled.div`
+  width: 240px;
+  display: flex;
+  justify-content: center;
+
+  @media (max-width: 768px) {
+    width: 100%;
+  }
+`;
+
+const HeaderImage = styled.img`
+  width: 224px;
+  max-width: 224px;
+  height: auto;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+`;
+
+const ImagePlaceholder = styled.div`
+  width: 224px;
+  height: 160px;
+  border-radius: 8px;
+  background: #f5f5f5;
+  color: #666;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+`;
+
+const Paragraph = styled.p`
+  font-size: 125%;
+  letter-spacing: 1.25px;
+  line-height: 25px;
+  text-align: justify;
+  margin-bottom: 15px;
 `;
 
 const Title = styled.h1`
@@ -371,6 +424,7 @@ interface StaffMember {
 
 export const IndividualLeaveRecords: React.FC = () => {
   const navigate = useNavigate();
+  const { imageUrl: headerImageUrl, loading: headerLoading } = usePageImage('leave-records', '/images/HR.png');
   const [searchTerm, setSearchTerm] = useState('');
   const [employeeNumber, setEmployeeNumber] = useState('');
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null);
@@ -859,8 +913,32 @@ export const IndividualLeaveRecords: React.FC = () => {
   return (
     <MainContent aria-label="Main content">
       <Section>
-        <Title>Individual Leave Records</Title>
-        <Divider />
+        <div style={{ marginTop: '10px' }}>
+          <FlexRow>
+            <Column>
+              <Title>Individual Leave Records</Title>
+              <Divider />
+              <Paragraph>
+                Look up and review the leave records of an individual staff member by searching for their name or employee number.
+              </Paragraph>
+            </Column>
+            <ImageColumn>
+              {headerLoading ? (
+                <ImagePlaceholder>Loading image...</ImagePlaceholder>
+              ) : headerImageUrl ? (
+                <HeaderImage
+                  src={headerImageUrl}
+                  alt="Leave Records"
+                  onError={(e: React.SyntheticEvent<HTMLImageElement>) => {
+                    e.currentTarget.src = '/images/HR.png';
+                  }}
+                />
+              ) : (
+                <ImagePlaceholder>No image available</ImagePlaceholder>
+              )}
+            </ImageColumn>
+          </FlexRow>
+        </div>
 
         {error && <ErrorMessage>{error}</ErrorMessage>}
         {success && <SuccessMessage>{success}</SuccessMessage>}

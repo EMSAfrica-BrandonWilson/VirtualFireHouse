@@ -34,12 +34,10 @@ Deno.serve(async (req: Request) => {
     const bucketConfig = {
         id: 'vehicle-images',
         name: 'vehicle-images',
-        public: true
+        public: true,
+        allowed_mime_types: ["image/*"],
+        file_size_limit: 5242880
     };
-
-    // Add optional configurations
-    bucketConfig.allowed_mime_types = ["image/*"];
-    bucketConfig.file_size_limit = 5242880;
 
     // Create bucket using Storage API
     const response = await fetch(storageUrl, {

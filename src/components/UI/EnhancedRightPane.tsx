@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../lib/supabase';
 import { DirectorImageContainer, AdvertiseImageContainer } from '../DevExpressStyles';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { formatDateTime } from '../../lib/utils';
+import { buildIncidentGroups, type EdobIncidentEntry, type IncidentNumberRecord, type IncidentSummary, type IncidentTypeClassification } from '../../lib/incidentQueue';
 
 interface SectionHead {
   id: number;
@@ -27,21 +28,80 @@ interface VisitorStats {
   lastUpdated: string;
 }
 
+async function loadAllRows<T>(name: string, fetchPage: (start: number, end: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const rows: T[] = [];
+  const pageSize = 1000;
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await fetchPage(start, start + pageSize - 1);
+    if (error) throw new Error(`${name}: ${error.message}`);
+    if (!data) throw new Error(`${name}: no data was returned.`);
+    rows.push(...data);
+    if (data.length < pageSize) return rows;
+  }
+}
+
+interface IncidentStatusSectionProps {
+  title: string;
+  incidents: IncidentSummary[];
+  status: 'loading' | 'error' | 'ready';
+  equalSize?: boolean;
+  onSelect?: (incident: IncidentSummary) => void;
+}
+
+const IncidentStatusSection: React.FC<IncidentStatusSectionProps> = ({ title, incidents, status, equalSize, onSelect }) => (
+  <section style={{ display: 'flex', flexDirection: 'column', flex: equalSize ? '1 1 0' : '0 0 170px', minHeight: equalSize ? '120px' : '170px', marginBottom: '5px' }} aria-label={title}>
+    <h2 style={{
+      background: '#FF9900',
+      color: 'white',
+      padding: '8px 16px',
+      margin: '0',
+      fontFamily: 'Verdana, Arial, sans-serif',
+      fontSize: '11px',
+      fontWeight: 'bold',
+      textAlign: 'center',
+      border: '1px solid #E68900',
+      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.2), inset 0 -1px 0 rgba(0,0,0,0.2)'
+    }}>
+      {title} {status === 'ready' && <span aria-label={`${incidents.length} incidents`}>({incidents.length})</span>}
+    </h2>
+    <div style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', background: '#4682B4', color: 'white', padding: '10px', border: '1px solid #36678F', fontFamily: 'Verdana, Arial, sans-serif' }}>
+      {status !== 'ready' ? (
+        <p style={{ margin: '4px 0', fontSize: '11px', textAlign: 'center' }}>{status === 'loading' ? 'Loading...' : 'Unavailable'}</p>
+      ) : incidents.length === 0 ? (
+        <p style={{ margin: '4px 0', fontSize: '11px', textAlign: 'center' }}>No incidents</p>
+      ) : incidents.map((incident) => (
+        <article key={incident.incident_number} style={{
+          padding: onSelect ? '12px 0' : '6px 0',
+          borderBottom: '1px solid rgba(255,255,255,0.35)',
+          fontSize: '10px',
+          overflowWrap: 'anywhere'
+        }}>
+          {onSelect ? (
+            <Link to="/control/emergency-incident-logging/call-taking" onClick={(event) => { event.preventDefault(); onSelect(incident); }} style={{ color: 'white', fontWeight: 'bold', textDecoration: 'none', overflowWrap: 'anywhere' }}>
+              {incident.incident_number}
+            </Link>
+          ) : <strong>{incident.incident_number}</strong>}
+          {!onSelect && <div>{incident.incident_category || incident.incident_sub_category || 'Incident'}</div>}
+          {(incident.street_name || incident.suburb) && (
+            <div>{[incident.street_name, incident.suburb].filter(Boolean).join(', ')}</div>
+          )}
+        </article>
+      ))}
+    </div>
+  </section>
+);
+
 export const EnhancedRightPane: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const showIncidentStatus = /^\/control\/emergency-incident-logging\/[^/]/i.test(location.pathname);
   const [sectionHead, setSectionHead] = useState<SectionHead | null>(null);
   const [advertiser, setAdvertiser] = useState<Advertiser | null>(null);
   const [visitorStats, setVisitorStats] = useState<VisitorStats | null>(null);
+  const [incidentGroups, setIncidentGroups] = useState<{ toDispatch: IncidentSummary[]; inProgress: IncidentSummary[]; completed: IncidentSummary[] }>({ toDispatch: [], inProgress: [], completed: [] });
+  const [incidentError, setIncidentError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const initializeRightPane = async () => {
-      await trackPageVisit();
-      await loadRightPaneData();
-    };
-
-    initializeRightPane();
-  }, []);
+  const incidentRequest = useRef(0);
 
   const loadRightPaneData = async () => {
     try {
@@ -98,6 +158,73 @@ export const EnhancedRightPane: React.FC = () => {
     }
   };
 
+  const loadIncidentData = async (background = false) => {
+    const request = ++incidentRequest.current;
+    if (!background) setLoading(true);
+
+    try {
+      const [entries, types, calls, completions, cancellations] = await Promise.all([
+        loadAllRows<EdobIncidentEntry>('eDOB entries', (start, end) => supabase
+          .from('03_ecc_01_edob_01_entries').select('id, edob_entry_number, emergency_incident_number, incident_type, incident_date, incident_time, created_at')
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).range(start, end)),
+        loadAllRows<IncidentTypeClassification>('incident types', (start, end) => supabase
+          .from('03_ecc_01_edob_02_incident_types').select('name, display_name, incident_types')
+          .order('id').range(start, end)),
+        loadAllRows<IncidentSummary>('call-taking records', (start, end) => supabase
+          .from('03_ecc_03_01_Incident_Call_Taking')
+          .select('incident_number, incident_date, incident_time, incident_category, incident_sub_category, street_name, suburb')
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).range(start, end)),
+        loadAllRows<IncidentNumberRecord>('completed records', (start, end) => supabase
+          .from('03_ecc_03_13_Record_Lock_Status').select('incident_number').order('id').range(start, end)),
+        loadAllRows<IncidentNumberRecord>('cancellations', (start, end) => supabase
+          .from('03_ecc_03_05_Incident_Cancellations').select('incident_number').order('id').range(start, end))
+      ]);
+
+      const groups = buildIncidentGroups(entries, types, calls, completions, cancellations);
+      if (request === incidentRequest.current) {
+        setIncidentGroups(groups);
+        setIncidentError(null);
+      }
+    } catch (error) {
+      console.error('Error loading incident status lists:', error);
+      if (request === incidentRequest.current) {
+        setIncidentError(error instanceof Error ? error.message : 'Incident status lists could not be loaded. Check the browser console for details.');
+      }
+    } finally {
+      if (request === incidentRequest.current) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const requestRef = incidentRequest;
+    const initializeRightPane = async () => {
+      await trackPageVisit();
+      if (!active) return;
+      if (showIncidentStatus) {
+        await loadIncidentData();
+      } else {
+        await loadRightPaneData();
+      }
+    };
+
+    setLoading(true);
+    initializeRightPane();
+    if (!showIncidentStatus) return () => { active = false; };
+
+    const refresh = () => { void loadIncidentData(true); };
+    window.addEventListener('vfh-incident-status-changed', refresh);
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => {
+      active = false;
+      requestRef.current++;
+      window.removeEventListener('vfh-incident-status-changed', refresh);
+      window.removeEventListener('focus', refresh);
+      window.clearInterval(timer);
+    };
+  }, [location.pathname, showIncidentStatus]);
+
   const trackPageVisit = async () => {
     try {
       const sessionId = sessionStorage.getItem('virtual_firehouse_session_id') || crypto.randomUUID();
@@ -131,6 +258,36 @@ export const EnhancedRightPane: React.FC = () => {
   const handleVisitorStatsClick = () => {
     navigate('/visitor-statistics');
   };
+
+  const selectPendingIncident = (incident: IncidentSummary) => {
+    if (!incident.incident_date || !incident.incident_time) {
+      setIncidentError('The selected incident is missing its date or time.');
+      return;
+    }
+    const current = localStorage.getItem('vfh_current_incident_number');
+    if (current && current !== incident.incident_number && localStorage.getItem('vfh_call_taking_form') &&
+      !window.confirm('Switch incidents? Unsaved call-taking details for the current incident will be replaced.')) return;
+    navigate('/control/emergency-incident-logging/call-taking', {
+      state: { selectedIncident: { incidentNumber: incident.incident_number, incidentDate: incident.incident_date, incidentTime: incident.incident_time } }
+    });
+  };
+
+  if (showIncidentStatus) {
+    const status = loading ? 'loading' : incidentError ? 'error' : 'ready';
+    return (
+      <div style={{ background: '#E1E1E1', padding: '5px', borderLeft: '1px solid #CCCCCC', height: '100%', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+        {incidentError && !loading && (
+          <div role="alert" style={{ color: '#842029', fontSize: '12px', textAlign: 'center' }}>
+            <p>{incidentError}</p>
+            <button type="button" onClick={() => loadIncidentData()}>Retry</button>
+          </div>
+        )}
+        <IncidentStatusSection title="Incidents to Dispatched" incidents={incidentGroups.toDispatch} status={status} onSelect={selectPendingIncident} />
+        <IncidentStatusSection title="Incidents in Progress" incidents={incidentGroups.inProgress} status={status} equalSize />
+        <IncidentStatusSection title="Completed Incidents" incidents={incidentGroups.completed} status={status} equalSize />
+      </div>
+    );
+  }
 
   if (loading) {
     return (

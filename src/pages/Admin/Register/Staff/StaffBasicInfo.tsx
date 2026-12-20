@@ -1362,6 +1362,9 @@ export const StaffBasicInfo: React.FC = () => {
                     style={{ flex: 1 }}
                   >
                     <option value="">Select employee rank (optional)</option>
+                    {formData.rankId && !ranks.some(rank => String(rank.id) === String(formData.rankId)) && (
+                      <option value={formData.rankId}>Unresolved or inactive rank (ID {formData.rankId})</option>
+                    )}
                     {ranks.map(rank => (
                       <option key={rank.id} value={rank.id}>
                         {rank.name}

@@ -561,8 +561,9 @@ const EquipmentRoomManagementPage: React.FC = () => {
         .from('user_roles')
         .select('role_name')
         .eq('user_id', user?.id)
-        .eq('role_name', 'administrator')
-        .single();
+        .in('role_name', ['administrator', 'system_admin'])
+        .limit(1)
+        .maybeSingle();
 
       if (roleError || !roleData) {
         throw new Error('Only administrators can manage rooms. Please contact your system administrator for access.');
@@ -688,8 +689,9 @@ const EquipmentRoomManagementPage: React.FC = () => {
         .from('user_roles')
         .select('role_name')
         .eq('user_id', user?.id)
-        .eq('role_name', 'administrator')
-        .single();
+        .in('role_name', ['administrator', 'system_admin'])
+        .limit(1)
+        .maybeSingle();
 
       if (roleError || !roleData) {
         throw new Error('Only administrators can manage equipment. Please contact your system administrator for access.');

@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { deleteEDOBEntry, updateEDOBEntry } from './edobEntryMutations';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePageImage } from '../../hooks/usePageImage';
-import { formatDateTime, formatIncidentTagFromEntry } from '../../lib/utils';
+import { getEdobIncidentTag } from '../../lib/incidentQueue';
 import { IncidentTypeModal } from '../../components/UI/IncidentTypeModal';
 import {
   FormButton,
@@ -28,6 +28,8 @@ import {
 // Define EDOBEntry type
 interface EDOBEntry {
   id: string;
+  edob_entry_number: number;
+  emergency_incident_number: string | null;
   incident_number: number;
   incident_date: string;
   incident_time: string;
@@ -645,26 +647,10 @@ export const EDOBEntryForm: React.FC = () => {
                   </div>
                 ) : (
                   (() => {
-                    // Compute chronological sequence for latest entries
-                    const seqSorted = entries.map(e => {
-                      const createdStr = formatDateTime(e.created_at || '');
-                      const [cDate, cTime] = createdStr.includes(' ') ? createdStr.split(' ') : ['', ''];
-                      const keyDate = e.incident_date || cDate;
-                      const keyTime = (e.incident_time || cTime).split('.')[0];
-                      const key = `${keyDate} ${keyTime}`;
-                      return { id: e.id, key };
-                    }).sort((a, b) => a.key.localeCompare(b.key));
-                    const sequenceMap = new Map<string, number>();
-                    seqSorted.forEach((item, i) => sequenceMap.set(item.id, i + 1));
-                    return entries.map((entry, index) => {
+                    return entries.map((entry) => {
                     // Get the specific incident type color for this entry
                     const { display: incidentDisplay, color: incidentTypeColor } = resolveIncidentTypeInfo(String(entry.incident_type || ''));
-                    const created = formatDateTime(entry.created_at || '');
-                    const [createdDate, createdTime] = created.includes(' ') ? created.split(' ') : ['', ''];
-                    void (entry.incident_date || createdDate);
-                    void (entry.incident_time || createdTime);
-                    const sequenceNum = sequenceMap.get(entry.id) ?? (index + 1);
-                      
+
                     return (
                         <EDOBEntryCard key={entry.id}>
                         <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 10, rowGap: 6 }}>
@@ -685,9 +671,7 @@ export const EDOBEntryForm: React.FC = () => {
                             gap: 4,
                             height: '100%'
                           }}>
-                            <div dangerouslySetInnerHTML={{ 
-                              __html: formatIncidentTagFromEntry(entry, sequenceNum, true) 
-                            }} />
+                            <div>{getEdobIncidentTag(entry).split('<br />').map((part, index) => <div key={index}>{part}</div>)}</div>
                           </span>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

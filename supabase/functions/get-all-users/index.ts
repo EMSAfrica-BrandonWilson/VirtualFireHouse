@@ -113,7 +113,7 @@ Deno.serve(async (req: Request) => {
                 throw new Error('Failed to fetch user roles');
             }
 
-            const roles = await rolesResponse.json();
+            const roles: Array<{ user_id: string; role_name: string; updated_at: string | null }> = await rolesResponse.json();
             const roleMap = new Map(roles.map(r => [r.user_id, r]));
 
             // Combine users with their roles

@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 import { formatDateTime } from '../../lib/utils';
+import { getEdobIncidentTag } from '../../lib/incidentQueue';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF, applyFinalPageNumbers, cleanupTrailingBlankPages } from '../../utils/pdfReportHelper';
@@ -24,6 +25,8 @@ import {
 // Define EDOBEntry type
 interface EDOBEntry {
   id: string;
+  edob_entry_number: number;
+  emergency_incident_number: string | null;
   incident_number: number;
   incident_date: string;
   incident_time: string;
@@ -865,32 +868,9 @@ export const EDOBEmergencyReports: React.FC = () => {
       
       // Prepare table data
       console.log('Preparing table data for', entriesToPrint.length, 'entries');
-      // Compute chronological sequence map for filtered entries
-      const seqSorted = entriesToPrint.map(e => {
-        const createdStr = formatDateTime(e.created_at || '');
-        const [cDate, cTime] = createdStr.includes(' ') ? createdStr.split(' ') : ['', ''];
-        const keyDate = e.incident_date || cDate;
-        const keyTime = (e.incident_time || cTime).split('.')[0];
-        const key = `${keyDate} ${keyTime}`;
-        return { id: e.id, key };
-      }).sort((a, b) => a.key.localeCompare(b.key));
-      const sequenceMap = new Map<string, number>();
-      seqSorted.forEach((item, i) => sequenceMap.set(item.id, i + 1));
-
       const tableData = entriesToPrint.map((entry, index) => {
         const combinedBrief = `Description: ${entry.description || 'N/A'}\nAction Taken: ${entry.action_taken || 'N/A'}`;
-        const created = formatDateTime(entry.created_at || '');
-        const [createdDate, createdTime] = created.includes(' ') ? created.split(' ') : ['', ''];
-        const fallbackDate = entry.incident_date || createdDate;
-        const fallbackTime = entry.incident_time || createdTime;
-        void ((typeof entry.incident_number === 'number' ? entry.incident_number : undefined) ?? (index + 1));
-        const seqNum = sequenceMap.get(entry.id) ?? (index + 1);
-        const seqStr = String(seqNum).padStart(6,'0').replace(/(\d{3})(\d{3})/, '$1,$2');
-        const timeRaw = (fallbackTime || '').split('.')[0];
-        const [hh='00', mm='00', ss='00'] = timeRaw.split(':');
-        const timeStr = `${hh.padStart(2,'0')}:${mm.padStart(2,'0')}:${ss.padStart(2,'0')}`;
-        const dateStr = (fallbackDate || '').trim();
-        const incidentNumberCell = `${dateStr}\n${timeStr}\n${seqStr}`;
+        const incidentNumberCell = getEdobIncidentTag(entry).split('<br />').join('\n');
         const row = [
           incidentNumberCell,
           incidentTypeMap[canonicalKey(entry.incident_type || '')]?.display || entry.incident_type || 'N/A',
@@ -1211,26 +1191,9 @@ export const EDOBEmergencyReports: React.FC = () => {
                     </thead>
                     <tbody>
                       {(() => {
-                        // Compute sequence map for displayed entries
-                        const seqSortedUi = displayEntries.map(e => {
-                          const createdStr = formatDateTime(e.created_at || '');
-                          const [cDate, cTime] = createdStr.includes(' ') ? createdStr.split(' ') : ['', ''];
-                          const keyDate = e.incident_date || cDate;
-                          const keyTime = (e.incident_time || cTime).split('.')[0];
-                          const key = `${keyDate} ${keyTime}`;
-                          return { id: e.id, key };
-                        }).sort((a, b) => a.key.localeCompare(b.key));
-                        const sequenceMapUi = new Map<string, number>();
-                        seqSortedUi.forEach((item, i) => sequenceMapUi.set(item.id, i + 1));
-                        
-                        return displayEntries.map((entry, index) => {
+                        return displayEntries.map((entry) => {
                           const isEmergency = entry.incident_type === 'Emergency';
-                          const created = formatDateTime(entry.created_at || '');
-                          const [createdDate, createdTime] = created.includes(' ') ? created.split(' ') : ['', ''];
-                          const fallbackDate = entry.incident_date || createdDate;
-                          const fallbackTime = entry.incident_time || createdTime;
-                          const sequenceNum = sequenceMapUi.get(entry.id) ?? (index + 1);
-                          
+
                           return (
                             <tr key={entry.id}>
                               <TableCell $isEmergency={isEmergency} style={{ width: '6%', textAlign: 'center' }}>
@@ -1246,24 +1209,7 @@ export const EDOBEmergencyReports: React.FC = () => {
                                 />
                               </TableCell>
                               <TableCell $isEmergency={isEmergency} style={{ whiteSpace: 'nowrap', fontFamily: 'Courier New, monospace', fontWeight: 'bold', color: '#dc3545' }}>
-                                {(() => {
-                                  const dateStr = (fallbackDate || '').trim();
-                                  const timeRaw = (fallbackTime || '').trim();
-                                  const timeNoFrac = timeRaw.split('.')[0];
-                                  const timeParts = timeNoFrac.split(':');
-                                  const hh = timeParts[0] || '00';
-                                  const mm = timeParts[1] || '00';
-                                  const ss = timeParts[2] || '00';
-                                  const timeStr = `${hh.padStart(2,'0')}:${mm.padStart(2,'0')}:${ss.padStart(2,'0')}`;
-                                  const seq = String(sequenceNum || 0).padStart(6, '0').replace(/(\d{3})(\d{3})/, '$1,$2');
-                                  return (
-                                    <div>
-                                      <div>{dateStr}</div>
-                                      <div>{timeStr}</div>
-                                      <div>{seq}</div>
-                                    </div>
-                                  );
-                                })()}
+                                <div>{getEdobIncidentTag(entry).split('<br />').map((part, index) => <div key={index}>{part}</div>)}</div>
                               </TableCell>
                               <TableCell $isEmergency={isEmergency}>
                                 {(() => {

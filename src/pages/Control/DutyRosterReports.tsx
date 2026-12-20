@@ -8,9 +8,9 @@ import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { applyFinalPageNumbers, setupVFHStandardPDF } from '../../utils/pdfReportHelper';
 import { getCompanyLogo } from '../../utils/companyLogo';
-import { FormActions, FormButton, FormField, FormInput, FormLabel, FormPanel, FormSectionTitle } from '../../components/forms/FormDesignSystem';
+import { FormActions, FormButton, FormField, FormInput, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
 import {
-  ASSIGNMENT_COLUMNS, RGB, RosterAssignment, STAFF_FIELDS, STAFF_FIELD_LABELS, normalizeAssignment, shiftColour, shiftColourCss, sortAssignments
+  ALL_SHIFTS, ASSIGNMENT_COLUMNS, RGB, RosterAssignment, STAFF_FIELDS, STAFF_FIELD_LABELS, normalizeAssignment, shiftColour, shiftColourCss, sortAssignments
 } from './rosterAssignments';
 
 const MainContent = styled.main`
@@ -99,15 +99,33 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
+const ReportPanel = styled(FormPanel)`
+  padding-top: 8px;
+`;
+
 const TitleRow = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 12px;
+  gap: 6px 12px;
   flex-wrap: wrap;
-  margin-bottom: 14px;
-  padding-bottom: 10px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
   border-bottom: 2px solid #FF9900;
+`;
+
+const HeaderFilters = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  > ${FormField} {
+    margin-bottom: 0;
+  }
+
+  ${FormLabel} {
+    margin-bottom: 4px;
+  }
 `;
 
 const ListTable = styled.table`
@@ -132,17 +150,20 @@ interface DutyRoster {
   key: string;
   rosterDate: string;
   shiftName: string;
+  newestUpdatedAt: string;
   rows: RosterAssignment[];
 }
 
-const todayISO = () => new Date().toISOString().split('T')[0];
+const countAssignedStaff = (rows: RosterAssignment[]) =>
+  rows.reduce((total, row) => total + STAFF_FIELDS.filter(field => row[field].trim()).length, 0);
 
 
 export const DutyRosterReports: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('duty-roster-reports', '/images/ControlRoom.png');
   const navigate = useNavigate();
   const { user, userProfile } = useAuth();
-  const [selectedDate, setSelectedDate] = useState(todayISO());
+  const [selectedDate, setSelectedDate] = useState('');
+  const [selectedShift, setSelectedShift] = useState(ALL_SHIFTS);
   const [assignments, setAssignments] = useState<RosterAssignment[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -153,16 +174,14 @@ export const DutyRosterReports: React.FC = () => {
     let cancelled = false;
     setSelectedKey(null);
     setError('');
-    if (!selectedDate) {
-      setAssignments([]);
-      return;
-    }
     setLoading(true);
-    supabase
+    let query = supabase
       .from('duty_roster_assignments')
       .select(ASSIGNMENT_COLUMNS)
-      .eq('roster_date', selectedDate)
-      .then(({ data, error: queryError }) => {
+      .order('roster_date', { ascending: false })
+      .order('updated_at', { ascending: false });
+    if (selectedDate) query = query.eq('roster_date', selectedDate);
+    query.then(({ data, error: queryError }) => {
         if (cancelled) return;
         if (queryError) {
           setAssignments([]);
@@ -180,14 +199,35 @@ export const DutyRosterReports: React.FC = () => {
     const groups = new Map<string, DutyRoster>();
     assignments.forEach(row => {
       const key = `${row.roster_date}|${row.shift_name.trim().toLowerCase()}`;
-      const roster = groups.get(key) || { key, rosterDate: row.roster_date, shiftName: row.shift_name, rows: [] };
+      const roster = groups.get(key) || {
+        key,
+        rosterDate: row.roster_date,
+        shiftName: row.shift_name,
+        newestUpdatedAt: row.updated_at,
+        rows: []
+      };
       roster.rows.push(row);
+      if (row.updated_at > roster.newestUpdatedAt) roster.newestUpdatedAt = row.updated_at;
       groups.set(key, roster);
     });
-    return Array.from(groups.values());
+    return Array.from(groups.values()).sort((a, b) =>
+      b.rosterDate.localeCompare(a.rosterDate) ||
+      b.newestUpdatedAt.localeCompare(a.newestUpdatedAt) ||
+      a.shiftName.localeCompare(b.shiftName)
+    );
   }, [assignments]);
 
-  const selectedRoster = rosters.find(roster => roster.key === selectedKey) || null;
+  const shiftOptions = useMemo(
+    () => Array.from(new Set(rosters.map(roster => roster.shiftName))).sort((a, b) => a.localeCompare(b)),
+    [rosters]
+  );
+  const visibleRosters = useMemo(
+    () => selectedShift === ALL_SHIFTS
+      ? rosters
+      : rosters.filter(roster => roster.shiftName === selectedShift),
+    [rosters, selectedShift]
+  );
+  const selectedRoster = visibleRosters.find(roster => roster.key === selectedKey) || null;
 
   const printRoster = async (roster: DutyRoster) => {
     setPrinting(true);
@@ -201,12 +241,11 @@ export const DutyRosterReports: React.FC = () => {
         }
       };
       const logoBase64 = await getCompanyLogo();
-      const staffCount = (rows: RosterAssignment[]) => rows.reduce((sum, row) => sum + STAFF_FIELDS.filter(field => row[field]?.trim()).length, 0);
       const pdfData = {
         departmentName: 'King Fahd International Airport',
         departmentType: 'Airport Rescue & Fire Fighting Services',
         reportTitle: 'Daily Duty Roster Report',
-        summaryText: `Duty Roster Date: ${roster.rosterDate} - ${roster.shiftName} - Total Staff: ${staffCount(roster.rows)}`,
+        summaryText: `Duty Roster Date: ${roster.rosterDate} - ${roster.shiftName} - Total Staff: ${countAssignedStaff(roster.rows)}`,
         currentUser
       };
       const setup = setupVFHStandardPDF({ doc, logoBase64: logoBase64 || undefined, data: pdfData });
@@ -230,7 +269,7 @@ export const DutyRosterReports: React.FC = () => {
         const stationStyle = { fontStyle: 'bold' as const, fillColor: [245, 245, 245] as RGB, textColor: colour };
         body.push([
           { content: stationName, colSpan: columnCount - 2, styles: { ...stationStyle, halign: 'left' as const } },
-          { content: `Total Staff: ${staffCount(rows)}`, colSpan: 2, styles: { ...stationStyle, halign: 'right' as const } }
+          { content: `Total Staff: ${countAssignedStaff(rows)}`, colSpan: 2, styles: { ...stationStyle, halign: 'right' as const } }
         ]);
         rows.forEach(row => body.push([callSignOf(row.vehicle), ...STAFF_FIELDS.map(field => row[field] || '-'), row.daily_duty || '-']));
       });
@@ -293,20 +332,37 @@ export const DutyRosterReports: React.FC = () => {
       </Section>
 
       <Section aria-labelledby="roster-report">
-        <FormPanel>
+        <ReportPanel>
           <TitleRow>
             <FormSectionTitle id="roster-report" style={{ margin: 0, padding: 0, border: 'none' }}>Daily Duty Roster Report</FormSectionTitle>
-            <FormField style={{ minWidth: 220 }}>
-              <FormLabel htmlFor="roster-date">Date</FormLabel>
-              <FormInput id="roster-date" type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
-            </FormField>
+            <HeaderFilters>
+              <FormField style={{ minWidth: 220 }}>
+                <FormLabel htmlFor="roster-shift-filter">Filter by Shift</FormLabel>
+                <FormSelect
+                  id="roster-shift-filter"
+                  value={selectedShift}
+                  onChange={(e) => {
+                    setSelectedShift(e.target.value);
+                    setSelectedKey(null);
+                  }}
+                >
+                  <option value={ALL_SHIFTS}>{ALL_SHIFTS}</option>
+                  {shiftOptions.map(shift => <option key={shift} value={shift}>{shift}</option>)}
+                </FormSelect>
+              </FormField>
+              <FormField style={{ minWidth: 180 }}>
+                <FormLabel htmlFor="roster-date">Date (optional)</FormLabel>
+                <FormInput id="roster-date" type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
+              </FormField>
+            </HeaderFilters>
           </TitleRow>
 
           {loading && <Message role="status">Loading duty rosters...</Message>}
           {error && <Message $error role="alert">{error}</Message>}
-          {!loading && !error && rosters.length === 0 && <Message>No duty rosters were created for {selectedDate || 'the selected date'}.</Message>}
+          {!loading && !error && rosters.length === 0 && <Message>No duty rosters were found{selectedDate ? ` for ${selectedDate}` : ''}.</Message>}
+          {!loading && !error && rosters.length > 0 && visibleRosters.length === 0 && <Message>No duty rosters were found for {selectedShift}{selectedDate ? ` on ${selectedDate}` : ''}.</Message>}
 
-          {rosters.length > 0 && (
+          {visibleRosters.length > 0 && (
             <ListTable>
               <thead>
                 <tr>
@@ -315,10 +371,11 @@ export const DutyRosterReports: React.FC = () => {
                   <th scope="col">Shift</th>
                   <th scope="col">Fire Stations</th>
                   <th scope="col">Vehicles</th>
+                  <th scope="col">Total Staff</th>
                 </tr>
               </thead>
               <tbody>
-                {rosters.map(roster => {
+                {visibleRosters.map(roster => {
                   const isSelected = roster.key === selectedKey;
                   const stationCount = new Set(roster.rows.map(row => row.station_name)).size;
                   return (
@@ -328,6 +385,7 @@ export const DutyRosterReports: React.FC = () => {
                       <td style={{ fontWeight: 700, color: shiftColourCss(roster.shiftName), borderLeft: `6px solid ${shiftColourCss(roster.shiftName)}` }}>{roster.shiftName}</td>
                       <td>{stationCount}</td>
                       <td>{roster.rows.length}</td>
+                      <td>{countAssignedStaff(roster.rows)}</td>
                     </SelectableRow>
                   );
                 })}
@@ -340,7 +398,7 @@ export const DutyRosterReports: React.FC = () => {
               {printing ? 'Preparing PDF...' : 'Print'}
             </FormButton>
           </FormActions>
-        </FormPanel>
+        </ReportPanel>
       </Section>
     </MainContent>
   );

@@ -1,13 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { supabase } from '../../lib/supabase';
-import { useAdminCheck } from '../../hooks/useAdminCheck';
+import { useSystemAdminAccess } from '../../hooks/useSystemAdminAccess';
+import { useAuth } from '../../contexts/AuthContext';
 import { formatDateOnly } from '../../lib/utils';
+
+declare const __VITE_SUPABASE_URL__: string;
+declare const __VITE_SUPABASE_ANON_KEY__: string;
+const accountServiceUrl = `${import.meta.env.VITE_SUPABASE_URL || __VITE_SUPABASE_URL__}/functions/v1/admin-manage-account`;
+const publicApiKey = import.meta.env.VITE_SUPABASE_ANON_KEY || __VITE_SUPABASE_ANON_KEY__;
+
+type AssignableRole = 'user' | 'administrator' | 'system_admin';
+
+const roleLabel = (role: string) => ({
+  user: 'User', administrator: 'Administrator', system_admin: 'System Administrator', conflicting: 'Conflicting roles'
+}[role] ?? role);
+
+const errorMessage = (error: unknown) =>
+  error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+    ? error.message : 'An unexpected error occurred.';
 
 interface User {
   id: string;
-  email: string;
-  role: 'System Administrator' | 'Member' | 'Officer';
+  email: string | null;
+  role: string;
   last_sign_in_at: string | null;
   created_at: string;
 }
@@ -15,7 +31,7 @@ interface User {
 interface UserFormData {
   email: string;
   password: string;
-  role: 'System Administrator' | 'Member' | 'Officer';
+  role: AssignableRole;
 }
 
 const Container = styled.div`
@@ -415,84 +431,62 @@ const UserRoleManagement: React.FC = () => {
   const [formData, setFormData] = useState<UserFormData>({
     email: '',
     password: '',
-    role: 'Member'
+    role: 'user'
   });
   const [formLoading, setFormLoading] = useState(false);
-  const [currentUserEmail, setCurrentUserEmail] = useState<string>('');
-  
-  const { isAdmin, loading: adminLoading } = useAdminCheck();
-  // Using imported supabase client
+  const [pendingRoles, setPendingRoles] = useState<Record<string, AssignableRole>>({});
+  const { user: currentUser } = useAuth();
+  const { allowed: isAdmin, loading: adminLoading } = useSystemAdminAccess();
 
   useEffect(() => {
     if (!adminLoading && isAdmin) {
       fetchUsers();
-      getCurrentUser();
     }
   }, [isAdmin, adminLoading]);
-
-  const getCurrentUser = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        setCurrentUserEmail(user.email || '');
-      }
-    } catch (err) {
-      console.error('Error getting current user:', err);
-    }
-  };
 
   const fetchUsers = async () => {
     try {
       setLoading(true);
       setError(null);
       
-      const { data, error } = await supabase
-        .from('user_profiles')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      
-      setUsers(data || []);
-    } catch (err: any) {
+      const pageSize = 500;
+      const allUsers: User[] = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await supabase.rpc('system_admin_list_users').range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        if (!data) throw new Error('No response was returned while loading users.');
+        allUsers.push(...data);
+        if (data.length < pageSize) break;
+      }
+      setUsers(allUsers);
+      setPendingRoles({});
+    } catch (err: unknown) {
       console.error('Error fetching users:', err);
-      setError('Failed to load users. Please try again.');
+      setUsers([]);
+      setError(`Failed to load users: ${errorMessage(err)}`);
     } finally {
       setLoading(false);
     }
   };
 
-  const updateUserRole = async (userId: string, newRole: string) => {
+  const updateUserRole = async (userId: string, newRole: AssignableRole) => {
     try {
       setUpdatingRole(userId);
       setError(null);
       setSuccess(null);
-      
-      const { error } = await supabase
-        .from('user_profiles')
-        .update({ role: newRole })
-        .eq('id', userId);
 
+      const { data, error } = await supabase.rpc('system_admin_set_user_role', {
+        target_user_id: userId, new_role: newRole
+      });
       if (error) throw error;
-      
-      setUsers(users.map(user => 
-        user.id === userId ? { ...user, role: newRole as any } : user
-      ));
-      
-      setSuccess(`User role updated to ${newRole} successfully!`);
+      if (data !== newRole) throw new Error('The saved role could not be confirmed. Refresh the user list.');
+      setUsers(previous => previous.map(user => user.id === userId ? { ...user, role: newRole } : user));
+      setPendingRoles(previous => { const next = { ...previous }; delete next[userId]; return next; });
+      setSuccess(`User role updated to ${roleLabel(newRole)} successfully!`);
       setTimeout(() => setSuccess(null), 3000);
-      try {
-        const target = users.find(u => u.id === userId);
-        if (target?.email) {
-          await supabase.functions.invoke('email-pdf', {
-            method: 'POST',
-            body: { to: target.email, subject: 'VirtualFireHouse Access Approved', message: `Your access request has been approved. Your role is now: ${newRole}. You may sign in and begin using the application.` }
-          });
-        }
-      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error updating user role:', err);
-      setError('Failed to update user role. Please try again.');
+      setError(`Failed to update user role: ${errorMessage(err)}`);
     } finally {
       setUpdatingRole(null);
     }
@@ -507,21 +501,22 @@ const UserRoleManagement: React.FC = () => {
     try {
       setFormLoading(true);
       setError(null);
-      
+
       const session = await supabase.auth.getSession();
       const accessToken = session.data.session?.access_token;
-      
+
       if (!accessToken) {
         throw new Error('No authentication token available');
       }
 
-      const response = await fetch('https://yhrecxzygcapozirquzw.supabase.co/functions/v1/create-user', {
+      const response = await fetch(accountServiceUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          apikey: publicApiKey,
           'Authorization': `Bearer ${accessToken}`
         },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({ action: 'create', ...formData })
       });
 
       const result = await response.json();
@@ -532,7 +527,7 @@ const UserRoleManagement: React.FC = () => {
       
       setSuccess('User created successfully!');
       setShowAddModal(false);
-      setFormData({ email: '', password: '', role: 'Member' });
+      setFormData({ email: '', password: '', role: 'user' });
       await fetchUsers();
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
@@ -553,27 +548,28 @@ const UserRoleManagement: React.FC = () => {
       setFormLoading(true);
       setError(null);
       
-      const updateData: any = {
+      const updateData: { action: 'update'; userId: string; email: string; password?: string } = {
+        action: 'update',
         userId: selectedUser.id,
-        email: formData.email,
-        role: formData.role
+        email: formData.email
       };
-      
+
       if (formData.password) {
         updateData.password = formData.password;
       }
 
       const session = await supabase.auth.getSession();
       const accessToken = session.data.session?.access_token;
-      
+
       if (!accessToken) {
         throw new Error('No authentication token available');
       }
 
-      const response = await fetch('https://yhrecxzygcapozirquzw.supabase.co/functions/v1/update-user', {
+      const response = await fetch(accountServiceUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          apikey: publicApiKey,
           'Authorization': `Bearer ${accessToken}`
         },
         body: JSON.stringify(updateData)
@@ -588,7 +584,7 @@ const UserRoleManagement: React.FC = () => {
       setSuccess('User updated successfully!');
       setShowEditModal(false);
       setSelectedUser(null);
-      setFormData({ email: '', password: '', role: 'Member' });
+      setFormData({ email: '', password: '', role: 'user' });
       await fetchUsers();
       setTimeout(() => setSuccess(null), 3000);
     } catch (err: any) {
@@ -605,21 +601,22 @@ const UserRoleManagement: React.FC = () => {
     try {
       setFormLoading(true);
       setError(null);
-      
+
       const session = await supabase.auth.getSession();
       const accessToken = session.data.session?.access_token;
-      
+
       if (!accessToken) {
         throw new Error('No authentication token available');
       }
 
-      const response = await fetch('https://yhrecxzygcapozirquzw.supabase.co/functions/v1/delete-user', {
+      const response = await fetch(accountServiceUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          apikey: publicApiKey,
           'Authorization': `Bearer ${accessToken}`
         },
-        body: JSON.stringify({ userId: selectedUser.id })
+        body: JSON.stringify({ action: 'delete', userId: selectedUser.id })
       });
 
       const result = await response.json();
@@ -643,25 +640,28 @@ const UserRoleManagement: React.FC = () => {
 
   const openEditModal = (user: User) => {
     setSelectedUser(user);
+    setError(null);
     setFormData({
-      email: user.email,
+      email: user.email || '',
       password: '',
-      role: user.role
+      role: 'user'
     });
     setShowEditModal(true);
   };
 
   const openDeleteModal = (user: User) => {
+    setError(null);
     setSelectedUser(user);
     setShowDeleteModal(true);
   };
 
   const closeModals = () => {
+    if (formLoading) return;
     setShowAddModal(false);
     setShowEditModal(false);
     setShowDeleteModal(false);
     setSelectedUser(null);
-    setFormData({ email: '', password: '', role: 'Member' });
+    setFormData({ email: '', password: '', role: 'user' });
     setError(null);
   };
 
@@ -671,14 +671,14 @@ const UserRoleManagement: React.FC = () => {
   };
 
   const canDeleteUser = (user: User) => {
-    return user.email !== currentUserEmail;
+    return user.id !== currentUser?.id;
   };
 
   const canDemoteUser = (user: User) => {
-    return user.email !== currentUserEmail;
+    return user.id !== currentUser?.id;
   };
 
-  if (adminLoading || loading) {
+  if (adminLoading || (isAdmin && loading)) {
     return (
       <Container>
         <Header>User Role Management</Header>
@@ -706,17 +706,16 @@ const UserRoleManagement: React.FC = () => {
         <RefreshButton onClick={fetchUsers} disabled={loading}>
           {loading ? 'Refreshing...' : '🔄 Refresh Users'}
         </RefreshButton>
-        <AddUserButton onClick={() => setShowAddModal(true)}>
+        <AddUserButton onClick={() => { setError(null); setShowAddModal(true); }}>
           Add New User
         </AddUserButton>
       </HeaderActions>
-      
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {success && <SuccessMessage>{success}</SuccessMessage>}
       
       {users.length === 0 ? (
         <NoUsersMessage>
-          No users found in the system.
+          {error ? 'Unable to display users.' : 'No users found in the system.'}
         </NoUsersMessage>
       ) : (
         <Table>
@@ -734,11 +733,11 @@ const UserRoleManagement: React.FC = () => {
               <tr key={user.id}>
                 <TableCell>{user.email}</TableCell>
                 <TableCell>
-                  <strong style={{ 
-                    color: user.role === 'System Administrator' ? '#ff6b6b' : 
-                           user.role === 'Officer' ? '#4ecdc4' : '#95a5a6' 
+                  <strong style={{
+                    color: user.role === 'system_admin' ? '#ff6b6b' :
+                           user.role === 'administrator' ? '#4ecdc4' : '#95a5a6'
                   }}>
-                    {user.role}
+                    {roleLabel(user.role)}
                   </strong>
                 </TableCell>
                 <TableCell>{formatDate(user.last_sign_in_at)}</TableCell>
@@ -746,28 +745,34 @@ const UserRoleManagement: React.FC = () => {
                 <TableCell>
                   <ActionButtonGroup>
                     <Select
-                      value={user.role}
-                      onChange={(e: React.ChangeEvent<HTMLSelectElement>) => updateUserRole(user.id, e.target.value)}
-                      disabled={updatingRole === user.id || !canDemoteUser(user)}
-                      title={!canDemoteUser(user) ? "You cannot change your own role" : ""}
+                      value={pendingRoles[user.id] ?? user.role}
+                      onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+                        const value = e.target.value;
+                        if (value === 'user' || value === 'administrator' || value === 'system_admin') {
+                          setPendingRoles(previous => ({ ...previous, [user.id]: value }));
+                        }
+                      }}
+                      disabled={updatingRole === user.id || !canDemoteUser(user) || user.role === 'conflicting'}
+                      title={!canDemoteUser(user) ? 'You cannot change your own role' : user.role === 'conflicting' ? 'Conflicting role records must be resolved first' : ''}
                     >
-                      <option value="Member">Member</option>
-                      <option value="Officer">Officer</option>
-                      <option value="System Administrator">System Administrator</option>
+                      {!['user', 'administrator', 'system_admin'].includes(user.role) && <option value={user.role} disabled>{roleLabel(user.role)}</option>}
+                      <option value="user">User</option>
+                      <option value="administrator">Administrator</option>
+                      <option value="system_admin">System Administrator</option>
                     </Select>
-                    <UpdateButton 
-                      disabled={updatingRole === user.id}
-                      onClick={() => updateUserRole(user.id, user.role)}
+                    <UpdateButton
+                      disabled={updatingRole !== null || !canDemoteUser(user) || !pendingRoles[user.id] || pendingRoles[user.id] === user.role || user.role === 'conflicting'}
+                      onClick={() => updateUserRole(user.id, pendingRoles[user.id])}
                     >
                       {updatingRole === user.id ? 'Updating...' : 'Update'}
                     </UpdateButton>
                     <EditButton onClick={() => openEditModal(user)}>
                       Edit
                     </EditButton>
-                    <DeleteButton 
+                    <DeleteButton
                       onClick={() => openDeleteModal(user)}
                       disabled={!canDeleteUser(user)}
-                      title={!canDeleteUser(user) ? "You cannot delete your own account" : ""}
+                      title={!canDeleteUser(user) ? 'You cannot delete your own account' : ''}
                     >
                       Delete
                     </DeleteButton>
@@ -784,7 +789,8 @@ const UserRoleManagement: React.FC = () => {
         <ModalBackground onClick={closeModals}>
           <ModalContent onClick={(e: React.MouseEvent) => e.stopPropagation()}>
             <ModalHeader>Add New User</ModalHeader>
-            
+            {error && <ErrorMessage role="alert">{error}</ErrorMessage>}
+
             <FormGroup>
               <Label htmlFor="email">Email Address *</Label>
               <Input
@@ -815,11 +821,14 @@ const UserRoleManagement: React.FC = () => {
               <FormSelect
                 id="role"
                 value={formData.role}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setFormData({ ...formData, role: e.target.value as any })}
+                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
+                  const role = e.target.value;
+                  if (role === 'user' || role === 'administrator' || role === 'system_admin') setFormData({ ...formData, role });
+                }}
               >
-                <option value="Member">Member</option>
-                <option value="Officer">Officer</option>
-                <option value="System Administrator">System Administrator</option>
+                <option value="user">User</option>
+                <option value="administrator">Administrator</option>
+                <option value="system_admin">System Administrator</option>
               </FormSelect>
             </FormGroup>
             
@@ -840,7 +849,8 @@ const UserRoleManagement: React.FC = () => {
         <ModalBackground onClick={closeModals}>
           <ModalContent onClick={(e: React.MouseEvent) => e.stopPropagation()}>
             <ModalHeader>Edit User: {selectedUser.email}</ModalHeader>
-            
+            {error && <ErrorMessage role="alert">{error}</ErrorMessage>}
+
             <FormGroup>
               <Label htmlFor="edit-email">Email Address *</Label>
               <Input
@@ -865,24 +875,7 @@ const UserRoleManagement: React.FC = () => {
               />
             </FormGroup>
             
-            <FormGroup>
-              <Label htmlFor="edit-role">Role</Label>
-              <FormSelect
-                id="edit-role"
-                value={formData.role}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setFormData({ ...formData, role: e.target.value as any })}
-                disabled={!canDemoteUser(selectedUser)}
-              >
-                <option value="Member">Member</option>
-                <option value="Officer">Officer</option>
-                <option value="System Administrator">System Administrator</option>
-              </FormSelect>
-              {!canDemoteUser(selectedUser) && (
-                <small style={{ color: '#dc3545', marginTop: '0.25rem', display: 'block' }}>
-                  You cannot change your own role
-                </small>
-              )}
-            </FormGroup>
+            <p>Change roles separately using the role selector in the user list.</p>
             
             <ModalActions>
               <CancelButton onClick={closeModals} disabled={formLoading}>
@@ -902,7 +895,8 @@ const UserRoleManagement: React.FC = () => {
           <ConfirmDeleteModal onClick={(e: React.MouseEvent) => e.stopPropagation()}>
             <WarningIcon>⚠️</WarningIcon>
             <ModalHeader>Delete User</ModalHeader>
-            
+            {error && <ErrorMessage role="alert">{error}</ErrorMessage>}
+
             <p style={{ marginBottom: '1.5rem', lineHeight: '1.5' }}>
               Are you sure you want to delete <strong>{selectedUser.email}</strong>?
               <br />
@@ -912,10 +906,9 @@ const UserRoleManagement: React.FC = () => {
             
             <ul style={{ textAlign: 'left', marginBottom: '1.5rem', paddingLeft: '1.5rem' }}>
               <li>User account and authentication</li>
-              <li>Role assignments and permissions</li>
-              <li>Any uploaded images or content</li>
-              <li>Activity history and logs</li>
+              <li>Role assignments and profile</li>
             </ul>
+            <p>Operational records and uploaded content are retained. Accounts referenced by existing records may not be deletable.</p>
             
             <ModalActions>
               <CancelButton onClick={closeModals} disabled={formLoading}>

@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import React, { useEffect, Suspense, lazy } from 'react';
 import { AuthProvider } from './contexts/AuthContext';
 import { UIProvider } from './contexts/UIContext';
@@ -87,6 +87,7 @@ import { LocalRegulationsDocuments } from './pages/Admin/LocalRegulationsDocumen
 import { ComplianceRecordsDocuments } from './pages/Admin/ComplianceRecordsDocuments';
 import { AdminSOPs } from './pages/Admin/SOPs';
 import { AdminOrders } from './pages/Admin/Orders';
+import { SystemAdmin } from './pages/Admin/SystemAdmin';
 // import { ImageManagement } from './components/Admin/ImageManagement';
 import UserRoleManagement from './components/Admin/UserRoleManagement';
 import AuthDebug from './components/debug/AuthDebug';
@@ -129,6 +130,7 @@ const StaffReportGreenShift = lazy(() => import('./pages/Admin/Register/Staff/St
 const StaffReportRedShift = lazy(() => import('./pages/Admin/Register/Staff/StaffReportRedShift').then(m => ({ default: m.StaffReportRedShift })));
 const StaffShiftReports = lazy(() => import('./pages/Admin/Register/Staff/StaffShiftReports').then(m => ({ default: m.StaffShiftReports })));
 const AssignBlueShiftAll = lazy(() => import('./pages/Admin/Register/Staff/AssignBlueShiftAll').then(m => ({ default: m.AssignBlueShiftAll })));
+const StaffBatchUpdate = lazy(() => import('./pages/Admin/StaffBatchUpdate').then(m => ({ default: m.StaffBatchUpdate })));
 const VehiclesReports = lazy(() => import('./pages/Admin/Register/VehiclesReports').then(m => ({ default: m.VehiclesReports })));
 const EquipmentReports = lazy(() => import('./pages/Admin/Register/EquipmentReports').then(m => ({ default: m.EquipmentReports })));
   const ShiftSystemsReports = lazy(() => import('./pages/Admin/Register/ShiftSystemsReports').then(m => ({ default: m.ShiftSystemsReports })));
@@ -160,6 +162,7 @@ import { VisitorStatistics } from './pages/VisitorStatistics';
 import { AccessDenied } from './pages/AccessDenied';
 import { UnderConstruction } from './pages/UnderConstruction';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { SystemAdminRoute } from './components/SystemAdminRoute';
 import { RouteGuard } from './components/RouteGuard';
 const PDFViewer = lazy(() => import('./components/PDFViewer').then(m => ({ default: m.PDFViewer })));
 import DevBanner from './components/DevBanner';
@@ -368,13 +371,17 @@ function App() {
               
 
               
-              <Route path="/admin/user-role-management" element={
+              <Route path="/admin/system-admin" element={
+                <MainMaster><SystemAdminRoute><SystemAdmin /></SystemAdminRoute></MainMaster>
+              } />
+              <Route path="/admin/system-admin/user-role-management" element={
                 <MainMaster>
-                  <ProtectedRoute>
+                  <SystemAdminRoute>
                     <UserRoleManagement />
-                  </ProtectedRoute>
+                  </SystemAdminRoute>
                 </MainMaster>
               } />
+              <Route path="/admin/user-role-management" element={<Navigate to="/admin/system-admin/user-role-management" replace />} />
               
               <Route path="/debug/auth" element={
                 <MainMaster>
@@ -620,7 +627,12 @@ function App() {
               <Route path="/admin/register/staff/assign-blue-shift-all" element={
                 <MainMaster><ProtectedRoute><AssignBlueShiftAll /></ProtectedRoute></MainMaster>
               } />
-              
+              <Route path="/admin/system-admin/batch-update" element={
+                <MainMaster><SystemAdminRoute><StaffBatchUpdate /></SystemAdminRoute></MainMaster>
+              } />
+              <Route path="/admin/batch-update" element={<Navigate to="/admin/system-admin/batch-update" replace />} />
+              <Route path="/admin/register/staff/batch-update" element={<Navigate to="/admin/system-admin/batch-update" replace />} />
+
               {/* Vehicles routes */}
               <Route path="/admin/register/vehicles" element={
                 <MainMaster>
