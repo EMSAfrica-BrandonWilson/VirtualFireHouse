@@ -40,6 +40,11 @@ async function run() {
     }
   }
   const selector = document.querySelector('#shift-system-select');
+  const helper = document.querySelector('#shift-system-default-helper');
+  const helperBox = helper.getBoundingClientRect();
+  const selectorBox = selector.getBoundingClientRect();
+  assert(helper.textContent === 'This shift will open by default for your account.', 'Default shift message is missing');
+  assert(helperBox.left >= selectorBox.right && helperBox.top < selectorBox.bottom && helperBox.bottom > selectorBox.top, 'Default shift message is not inline with the selector');
   selector.value = '__operational__';
   selector.dispatchEvent(new Event('change', { bubbles: true }));
   await wait(250);

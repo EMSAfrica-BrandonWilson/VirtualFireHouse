@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
+import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormTextarea } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -86,75 +87,12 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const Input = styled.input`
-  width: 95%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
-
-const Label = styled.label`
-  font-weight: bold;
-  font-size: 12px;
-  margin-bottom: 5px;
-  color: #444;
+const Label = styled(FormLabel)`
   &.required::after { content: ' *'; color: #dc3545; }
 `;
 
-const TextArea = styled.textarea`
-  width: 100%;
-  padding: 8px 32px 8px 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  resize: vertical;
-  min-height: 100px;
-  overflow-x: hidden;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
-
-const InlineFormGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-  max-width: 960px;
-  margin: 12px 0 0;
-  align-items: start;
-  justify-items: stretch;
-  @media (max-width: 900px) { grid-template-columns: 1fr; }
-`;
-
-const FormGroup = styled.div`
-  margin-bottom: 15px;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-`;
-
-const ButtonRow = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-  margin-top: 16px;
-`;
-
-const ActionButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #1177BB;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #1a86cc; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
+const NarrativeLayout = styled(FormGrid)`
+  input, textarea { box-sizing: border-box; }
 `;
 
 export const IncidentNarrative: React.FC = () => {
@@ -260,43 +198,42 @@ export const IncidentNarrative: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px' }}>
-            <InlineFormGrid>
-              <FormGroup>
-                <Label htmlFor="oicName" className="required">Officer in Charge</Label>
-                <Input id="oicName" name="oicName" value={oicName} onChange={(e) => setOicName(e.target.value)} placeholder="Enter OIC name" required />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="messageText" className="required">Message</Label>
-                <TextArea id="messageText" name="messageText" value={messageText} onChange={(e) => setMessageText(e.target.value)} placeholder="Enter message to control centre" required />
-              </FormGroup>
-            </InlineFormGrid>
-            <ButtonRow>
-              <ActionButton onClick={addMessage} disabled={!oicName.trim() || !messageText.trim()}>Add Message</ActionButton>
-            </ButtonRow>
-          </div>
-          <div style={{ marginTop: '16px' }}>
-            <Section>
-              <h3 style={{ color: '#1177BB', margin: '0 0 10px' }}>Messages from OIC</h3>
+          <FormPanel>
+            <NarrativeLayout>
+              <div aria-label="Narrative fields">
+                <FormSectionTitle>Narrative Details</FormSectionTitle>
+                <FormField>
+                  <Label htmlFor="oicName" className="required">Officer in Charge</Label>
+                  <FormInput id="oicName" name="oicName" value={oicName} onChange={(e) => setOicName(e.target.value)} placeholder="Enter OIC name" required />
+                </FormField>
+                <FormField>
+                  <Label htmlFor="messageText" className="required">Message</Label>
+                  <FormTextarea id="messageText" name="messageText" value={messageText} onChange={(e) => setMessageText(e.target.value)} placeholder="Enter message to control centre" required />
+                </FormField>
+                <FormButton type="button" onClick={addMessage} disabled={!oicName.trim() || !messageText.trim()}>Add Message</FormButton>
+              </div>
+              <Section aria-labelledby="narrative-messages-title">
+              <FormSectionTitle as="h3" id="narrative-messages-title">Messages from OIC</FormSectionTitle>
               {messages.length === 0 ? (
                 <p style={{ color: '#666' }}>No messages captured yet.</p>
               ) : (
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
                   {messages.map((m, idx) => (
-                    <li key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '12px', padding: '8px 8px 8px 0', borderBottom: '1px solid #eee' }}>
-                      <ActionButton onClick={() => removeMessage(idx)}>Remove</ActionButton>
-                      <span><strong>{m.oic}</strong> — {m.text} <em style={{ color: '#666' }}>at {m.time}</em></span>
+                    <li key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '8px', border: '1px solid #eee', borderRadius: '6px' }}>
+                      <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeMessage(idx)}>Remove</FormButton>
+                      <span style={{ minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}><strong>{m.oic}</strong> — {m.text} <em style={{ color: '#666' }}>at {m.time}</em></span>
                     </li>
                   ))}
                 </ul>
               )}
-            </Section>
-          </div>
-        </div>
-      </Section>
-      <ButtonRow>
-        <ActionButton onClick={onSave}>Save & Continue to Casualties & Fatalities</ActionButton>
-      </ButtonRow>
-    </MainContent>
+                      </Section>
+                    </NarrativeLayout>
+                    <FormActions>
+                      <FormButton type="button" onClick={onSave}>Save & Continue to Casualties & Fatalities</FormButton>
+                    </FormActions>
+                  </FormPanel>
+                </div>
+              </Section>
+            </MainContent>
   );
 };

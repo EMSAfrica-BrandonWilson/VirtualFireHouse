@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
+import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormTextarea } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -84,99 +85,33 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const Input = styled.input`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  &:focus { border-color: #1177BB; outline: none; }
+const LossLayout = styled(FormGrid)`
+  input, textarea { box-sizing: border-box; }
 `;
-const Label = styled.label`
-  font-weight: bold;
-  font-size: 12px;
-  margin-bottom: 5px;
-  color: #444;
-`;
-const FormGroup = styled.div`
-  margin-bottom: 15px;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-`;
-const LossGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  width: 100%;
-  box-sizing: border-box;
-  @media (max-width: 1200px) { grid-template-columns: repeat(2, 1fr); }
-  @media (max-width: 640px) { grid-template-columns: 1fr; }
-`;
-const ReadOnlyInput = styled(Input)`
+const ReadOnlyInput = styled(FormInput)`
   background-color: #f3f3f3;
   color: #333;
 `;
-const MemoTextArea = styled.textarea`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  min-height: 80px;
-  resize: vertical;
-  box-sizing: border-box;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
-const ReadOnlyMemo = styled(MemoTextArea)`
+const ReadOnlyMemo = styled(FormTextarea)`
   background-color: #f3f3f3;
   color: #333;
-  font-size: 11px;
-  line-height: 1.3;
-  min-height: 120px;
-  resize: none;
-  overflow: hidden;
-  padding-bottom: 6px;
-`;
-
-const ButtonRow = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-  margin-top: 16px;
+  min-height: 160px;
 `;
 const RecordsList = styled.ul`
+  display: grid;
+  gap: 12px;
   list-style: none;
   padding: 0;
   margin: 0;
-  width: 100%;
-  box-sizing: border-box;
 `;
 const RecordItem = styled.li`
-  display: grid;
-  grid-template-columns: auto 1fr 1fr 1fr 1fr 1fr;
-  column-gap: 8px;
-  align-items: start;
-  padding: 8px 8px 8px 0;
-  border-bottom: 1px solid #eee;
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-`;
-
-const ActionButton = styled.button`
-  padding: 10px 18px;
-  border: none;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 8px;
+  border: 1px solid #eee;
   border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #1177BB;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #1a86cc; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
+  overflow-wrap: anywhere;
 `;
 
 export const IncidentDamageLossReporting: React.FC = () => {
@@ -320,11 +255,13 @@ export const IncidentDamageLossReporting: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px' }}>
-            <LossGrid>
-              <FormGroup>
-                <Label htmlFor="structureLoss">Structure/Building Loss</Label>
-                <Input
+          <FormPanel>
+            <LossLayout>
+              <div aria-label="Damage and loss fields">
+                <FormSectionTitle>Damage / Loss Details</FormSectionTitle>
+              <FormField>
+                <FormLabel htmlFor="structureLoss">Structure/Building Loss</FormLabel>
+                <FormInput
                   id="structureLoss"
                   name="structureLoss"
                   type="number"
@@ -334,10 +271,10 @@ export const IncidentDamageLossReporting: React.FC = () => {
                   value={structureLoss}
                   onChange={(e) => setStructureLoss(e.target.value)}
                 />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="contentsLoss">Contents/Personal Property Loss</Label>
-                <Input
+              </FormField>
+              <FormField>
+                <FormLabel htmlFor="contentsLoss">Contents/Personal Property Loss</FormLabel>
+                <FormInput
                   id="contentsLoss"
                   name="contentsLoss"
                   type="number"
@@ -347,10 +284,10 @@ export const IncidentDamageLossReporting: React.FC = () => {
                   value={contentsLoss}
                   onChange={(e) => setContentsLoss(e.target.value)}
                 />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="otherLoss">Other Property Loss</Label>
-                <Input
+              </FormField>
+              <FormField>
+                <FormLabel htmlFor="otherLoss">Other Property Loss</FormLabel>
+                <FormInput
                   id="otherLoss"
                   name="otherLoss"
                   type="number"
@@ -360,10 +297,10 @@ export const IncidentDamageLossReporting: React.FC = () => {
                   value={otherLoss}
                   onChange={(e) => setOtherLoss(e.target.value)}
                 />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="salvageValue">Salvage Value</Label>
-                <Input
+              </FormField>
+              <FormField>
+                <FormLabel htmlFor="salvageValue">Salvage Value</FormLabel>
+                <FormInput
                   id="salvageValue"
                   name="salvageValue"
                   type="number"
@@ -373,9 +310,9 @@ export const IncidentDamageLossReporting: React.FC = () => {
                   value={salvageValue}
                   onChange={(e) => setSalvageValue(e.target.value)}
                 />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="totalEstimatedLoss">Total Estimated Loss</Label>
+              </FormField>
+              <FormField>
+                <FormLabel htmlFor="totalEstimatedLoss">Total Estimated Loss</FormLabel>
                 <ReadOnlyInput
                   id="totalEstimatedLoss"
                   name="totalEstimatedLoss"
@@ -393,59 +330,53 @@ export const IncidentDamageLossReporting: React.FC = () => {
                     return Number.isFinite(total) ? total.toFixed(2) : '';
                   })()}
                 />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="possibleCause">Possible Cause of Fire</Label>
-                <MemoTextArea
+              </FormField>
+              <FormField>
+                <FormLabel htmlFor="possibleCause">Possible Cause of Fire</FormLabel>
+                <FormTextarea
                   id="possibleCause"
                   name="possibleCause"
                   value={possibleCause}
                   onChange={(e) => setPossibleCause(e.target.value)}
                   placeholder="Enter possible cause details"
                 />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="areaOfOrigin">Area of Origin</Label>
-                <MemoTextArea
+              </FormField>
+              <FormField>
+                <FormLabel htmlFor="areaOfOrigin">Area of Origin</FormLabel>
+                <FormTextarea
                   id="areaOfOrigin"
                   name="areaOfOrigin"
                   value={areaOfOrigin}
                   onChange={(e) => setAreaOfOrigin(e.target.value)}
                   placeholder="Enter area of origin"
                 />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="disclaimer">Disclaimer</Label>
+              </FormField>
+              <FormField>
+                <FormLabel htmlFor="disclaimer">Disclaimer</FormLabel>
                 <ReadOnlyMemo
                   id="disclaimer"
                   name="disclaimer"
                   readOnly
                   value={disclaimerText}
                 />
-              </FormGroup>
-            </LossGrid>
-          </div>
-          <div style={{ marginTop: '12px' }}>
-            <ActionButton type="button" onClick={addRecord}>Add Record</ActionButton>
-          </div>
-        </div>
-      </Section>
-      <Section aria-labelledby="records-added">
-        <div style={{ marginTop: '12px' }}>
+              </FormField>
+                <FormButton type="button" onClick={addRecord}>Add Record</FormButton>
+              </div>
+              <Section aria-labelledby="records-added">
+                <FormSectionTitle as="h3" id="records-added">Records Added</FormSectionTitle>
           {records.length === 0 ? (
             <p style={{ color: '#666' }}>No records added yet.</p>
           ) : (
-            <>
-              <Label id="records-added">Records Added</Label>
               <RecordsList>
                 {records.map((r, idx) => (
                   <RecordItem key={idx}>
-                    <ActionButton type="button" onClick={() => removeRecord(idx)} style={{ backgroundColor: '#dc3545' }}>Remove</ActionButton>
-                    <span><strong>Structure:</strong> {r.structureLoss || '—'}</span>
-                    <span><strong>Contents:</strong> {r.contentsLoss || '—'}</span>
-                    <span><strong>Other:</strong> {r.otherLoss || '—'}</span>
-                    <span><strong>Salvage:</strong> {r.salvageValue || '—'}</span>
-                    <span>
+                    <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeRecord(idx)}>Remove</FormButton>
+                    <div style={{ minWidth: 0 }}>
+                    <div><strong>Structure:</strong> {r.structureLoss || '—'}</div>
+                    <div><strong>Contents:</strong> {r.contentsLoss || '—'}</div>
+                    <div><strong>Other:</strong> {r.otherLoss || '—'}</div>
+                    <div><strong>Salvage:</strong> {r.salvageValue || '—'}</div>
+                    <div>
                       <strong>Estimated:</strong>{' '}
                       {(() => {
                         const s = parseFloat(r.structureLoss || '0') || 0;
@@ -455,17 +386,20 @@ export const IncidentDamageLossReporting: React.FC = () => {
                         const total = s + c + o - v;
                         return Number.isFinite(total) ? total.toFixed(2) : '—';
                       })()}
-                    </span>
+                    </div>
+                    </div>
                   </RecordItem>
                 ))}
               </RecordsList>
-            </>
           )}
+              </Section>
+            </LossLayout>
+            <FormActions>
+              <FormButton type="button" onClick={handleSaveAndContinue}>Save & Continue to Equipment Used</FormButton>
+            </FormActions>
+          </FormPanel>
         </div>
       </Section>
-      <ButtonRow>
-        <ActionButton onClick={handleSaveAndContinue}>Save & Continue to Equipment Used</ActionButton>
-      </ButtonRow>
     </MainContent>
   );
 };

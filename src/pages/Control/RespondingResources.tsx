@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
+import { FormActions, FormButton, FormField, FormGrid, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -84,111 +85,18 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const Label = styled.label`
-  font-weight: bold;
-  font-size: 12px;
-  margin-bottom: 5px;
-  color: #444;
-  &.required::after { content: ' *'; color: #dc3545; }
-`;
-
-const FormGroup = styled.div`
-  margin-bottom: 15px;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-`;
-
-const FormGroupWide = styled(FormGroup)`
-  grid-column: span 2;
-`;
-
-
-
-
-const Select = styled.select`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  background-color: white;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
-
-const InlineFormGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 16px;
-  max-width: 1360px;
-  margin: 12px auto 0;
-  align-items: start;
-  justify-items: stretch;
-  @media (max-width: 1200px) { grid-template-columns: repeat(3, 1fr); }
-  @media (max-width: 900px) { grid-template-columns: repeat(2, 1fr); }
-  @media (max-width: 640px) { grid-template-columns: 1fr; }
-`;
-
-const ButtonRow = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-  margin-top: 16px;
-`;
-
-const PrimaryButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #dc3545;
-  color: white;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #c82333; }
-  &:active { transform: translateY(1px); }
-`;
-
-const CancelButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #6c757d;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #5a6268; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
-`;
-
-const DispatchButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #FF9900;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #FFB533; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
+const ResourceLayout = styled(FormGrid)`
+  select { box-sizing: border-box; }
 `;
 
 export const RespondingResources: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('responding-resources', '/images/ControlRoom.png');
   const navigate = useNavigate();
   const [isActive, setIsActive] = useState(false);
+  const [activationError, setActivationError] = useState('');
   const [stationOptions, setStationOptions] = useState<{ id: string; name: string }[]>([]);
   const [vehicleOptions, setVehicleOptions] = useState<{ value: string; label: string; station: string }[]>([]);
   const [responding, setResponding] = useState<{ station_id: string; station_name: string; vehicle_value: string; vehicle_label: string; time?: string }[]>([]);
-  const focusRef = useRef<HTMLInputElement | null>(null);
 
   const [form, setForm] = useState(() => ({
     incidentNumber: localStorage.getItem('vfh_current_incident_number') || '',
@@ -224,35 +132,44 @@ export const RespondingResources: React.FC = () => {
   };
 
   useEffect(() => {
+    const inc = form.incidentNumber;
+    let current = true;
+    setIsActive(false);
+    setActivationError('');
+    setStationOptions([]);
+    if (!inc) return () => { current = false; };
+
     const loadDispatchedStations = async () => {
-      const inc = localStorage.getItem('vfh_current_incident_number') || form.incidentNumber || '';
-      if (!inc) { setStationOptions([]); return; }
       try {
-        const saved = localStorage.getItem(`vfh_dispatched_stations:${inc}`);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            const opts = parsed.map((d: any) => ({ id: String(d.id || ''), name: String(d.name || '') })).filter(o => o.id && o.name);
-            setStationOptions(opts);
-            return;
-          }
-        }
-      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-      try {
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from('03_ecc_03_02_Incident_Call_Dispatching')
           .select('dispatched_stations')
           .eq('incident_number', inc)
           .limit(1);
-        const row = Array.isArray(data) && data.length > 0 ? data[0] : null;
-        const list = row && Array.isArray(row.dispatched_stations) ? row.dispatched_stations : [];
-        const opts = list.map((x: any) => ({ id: String(x.station_id || ''), name: String(x.station_name || '') })).filter(o => o.id && o.name);
-        setStationOptions(opts);
-      } catch {
-        setStationOptions([]);
+        if (error) throw error;
+        if (!Array.isArray(data)) throw new Error('Invalid dispatch response');
+        if (!data.length) {
+          if (current) setActivationError('Save the incident dispatch before assigning responding resources.');
+          return;
+        }
+        const saved = localStorage.getItem(`vfh_dispatched_stations:${inc}`);
+        const list = saved ? JSON.parse(saved) : data[0].dispatched_stations;
+        if (!Array.isArray(list)) throw new Error('Invalid dispatched stations');
+        const options = list.map((item: any) => ({
+          id: String(item.station_id || item.id || ''),
+          name: String(item.station_name || item.name || '')
+        })).filter(option => option.id && option.name);
+        if (current) {
+          setStationOptions(options);
+          setIsActive(true);
+        }
+      } catch (error) {
+        console.error('Failed to activate responding resources:', error);
+        if (current) setActivationError('Unable to load dispatch details. Please reload the page and try again.');
       }
     };
-    loadDispatchedStations();
+    void loadDispatchedStations();
+    return () => { current = false; };
   }, [form.incidentNumber]);
 
   useEffect(() => {
@@ -351,13 +268,6 @@ export const RespondingResources: React.FC = () => {
     }
   };
 
-  const onInitiate = () => {
-    setIsActive(true);
-    setTimeout(() => focusRef.current?.focus(), 0);
-  };
-
-  
-
   const onDispatch = async () => {
     const inc = localStorage.getItem('vfh_current_incident_number') || form.incidentNumber || '';
     if (!inc || responding.length === 0) return;
@@ -391,9 +301,9 @@ export const RespondingResources: React.FC = () => {
               <Divider aria-hidden="true" />
               
               <Paragraph>
-                Allocate responding stations and vehicles for the active incident. Initiate resources to enable selection fields and enforce unique assignments across dropdowns.
+                Allocate responding stations and vehicles for the active incident. Resource fields activate after the incident dispatch is saved.
               </Paragraph>
-              
+
 
             </Column>
             <ImageColumn>
@@ -406,15 +316,15 @@ export const RespondingResources: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px' }}>
-            <PrimaryButton onClick={onInitiate}>Initiate Resources</PrimaryButton>
-          </div>
-
-          <div style={{ marginTop: '12px' }}>
-            <InlineFormGrid>
-              <FormGroupWide>
-                <Label htmlFor="assignedStation">Responding Fire Station/s</Label>
-                <Select id="assignedStation" name="assignedStation" value={form.assignedStation} onChange={handleChange} disabled={!isActive}>
+          <FormPanel>
+            {activationError && <p role="alert" style={{ color: '#dc3545' }}>{activationError}</p>}
+            {!form.incidentNumber && <p>Select and dispatch an incident before assigning responding resources.</p>}
+            <ResourceLayout>
+              <div aria-label="Resource fields">
+                <FormSectionTitle>Resource Details</FormSectionTitle>
+                <FormField>
+                <FormLabel htmlFor="assignedStation">Responding Fire Station/s</FormLabel>
+                <FormSelect id="assignedStation" name="assignedStation" value={form.assignedStation} onChange={handleChange} disabled={!isActive}>
                   <option value="">Select a fire station...</option>
                   {stationOptions.map(st => {
                     const selected = getSelectedStationIds();
@@ -423,11 +333,11 @@ export const RespondingResources: React.FC = () => {
                       <option key={st.id} value={st.id} disabled={isDisabled}>{st.name}</option>
                     );
                   })}
-                </Select>
-              </FormGroupWide>
-              <FormGroupWide>
-                <Label htmlFor="assignedVehicle">Responding Fire Vehicle/s</Label>
-                <Select id="assignedVehicle" name="assignedVehicle" value={form.assignedVehicle} onChange={handleChange} disabled={!isActive}>
+                </FormSelect>
+                </FormField>
+                <FormField>
+                <FormLabel htmlFor="assignedVehicle">Responding Fire Vehicle/s</FormLabel>
+                <FormSelect id="assignedVehicle" name="assignedVehicle" value={form.assignedVehicle} onChange={handleChange} disabled={!isActive}>
                   <option value="">Select vehicle...</option>
                   {filteredVehicleOptions.map(v => {
                     const selected = getSelectedVehicleValues();
@@ -436,22 +346,17 @@ export const RespondingResources: React.FC = () => {
                       <option key={v.value} value={v.value} disabled={isDisabled}>{v.label}</option>
                     );
                   })}
-                </Select>
-              </FormGroupWide>
-              <FormGroup>
-                <Label>&nbsp;</Label>
-                <DispatchButton type="button" onClick={addRespondingVehicle} disabled={!isActive || !form.assignedStation || !form.assignedVehicle}>Add Responding Vehicle</DispatchButton>
-              </FormGroup>
-            </InlineFormGrid>
-          </div>
+                </FormSelect>
+                </FormField>
+                <FormButton type="button" onClick={addRespondingVehicle} disabled={!isActive || !form.assignedStation || !form.assignedVehicle}>Add Responding Vehicle</FormButton>
+              </div>
 
-          <div style={{ marginTop: '16px' }}>
-            <Section>
-              <h3 style={{ color: '#1177BB', margin: '0 0 10px' }}>Responding Vehicles</h3>
+            <Section aria-labelledby="responding-vehicles-title">
+              <FormSectionTitle as="h3" id="responding-vehicles-title">Responding Vehicles</FormSectionTitle>
               {responding.length === 0 ? (
                 <p style={{ color: '#666' }}>No responding vehicles added yet.</p>
               ) : (
-                <ul style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px', padding: 0, margin: 0 }}>
+                <ul style={{ display: 'grid', gap: '12px', padding: 0, margin: 0 }}>
                   {responding.map(rv => (
                     <li
                       key={rv.vehicle_value}
@@ -465,7 +370,7 @@ export const RespondingResources: React.FC = () => {
                         gap: '12px'
                       }}
                     >
-                      <CancelButton type="button" onClick={() => removeRespondingVehicle(rv.vehicle_value)} disabled={!isActive}>Remove</CancelButton>
+                      <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeRespondingVehicle(rv.vehicle_value)} disabled={!isActive}>Remove</FormButton>
                       <div>
                         <div style={{ fontWeight: 600 }}>{rv.vehicle_label}</div>
                         <div style={{ color: '#555' }}>
@@ -479,13 +384,13 @@ export const RespondingResources: React.FC = () => {
                 </ul>
               )}
             </Section>
-          </div>
+            </ResourceLayout>
+            <FormActions>
+              <FormButton type="button" onClick={onDispatch} disabled={!isActive || responding.length === 0}>Save & Continue to Incident Narrative</FormButton>
+            </FormActions>
+          </FormPanel>
         </div>
       </Section>
-
-      <ButtonRow>
-        <DispatchButton onClick={onDispatch} disabled={!isActive || responding.length === 0}>Save & Continue to Incident Narrative</DispatchButton>
-      </ButtonRow>
     </MainContent>
   );
 };

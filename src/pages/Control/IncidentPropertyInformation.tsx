@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
+import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
 import { DropdownOptionsModal } from '../../components/UI/DropdownOptionsModal';
 import { supabase } from '../../lib/supabase';
@@ -29,113 +30,33 @@ const Divider = styled.hr` width: 100%; border: 5px solid #FF9900; border-radius
 const Paragraph = styled.p` font-size: 125%; letter-spacing: 1.25px; line-height: 25px; text-align: justify; margin-bottom: 15px;`;
 const HeaderImage = styled.img` width: 224px; height: auto; max-width: 224px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
 const ImagePlaceholder = styled.div` width: 224px; height: 160px; background: #f5f5f5; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #666; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
-const Input = styled.input` width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 3px; font-size: 13px; &:focus { border-color: #1177BB; outline: none; }`;
-
-const Label = styled.label`
-  font-weight: bold;
-  font-size: 12px;
-  margin-bottom: 5px;
-  color: #444;
-`;
-
-const FormGroup = styled.div`
-  margin-bottom: 15px;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-`;
-
-const InlineFourGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  width: 100%;
-  box-sizing: border-box;
-  @media (max-width: 1200px) { grid-template-columns: repeat(2, 1fr); }
-  @media (max-width: 640px) { grid-template-columns: 1fr; }
-`;
-
-const Select = styled.select`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  background-color: white;
-  &:focus { border-color: #1177BB; outline: none; }
+const PropertyLayout = styled(FormGrid)`
+  input, select { box-sizing: border-box; }
 `;
 
 const SelectInline = styled.div`
   display: flex;
   gap: 8px;
   align-items: center;
+  select { min-width: 0; }
 `;
-
-const OptionsRow = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-`;
-
-const OptionButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #FF9900;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #FFB533; }
-  &:active { transform: translateY(1px); }
-`;
-
 
 const PropertiesList = styled.ul`
+  display: grid;
+  gap: 12px;
   list-style: none;
   padding: 0;
   margin: 0;
-  width: 100%;
-  box-sizing: border-box;
-`;
-const PropertyItem = styled.li`
-  display: grid;
-  grid-template-columns: auto 1fr 1fr 1fr;
-  column-gap: 8px;
-  align-items: start;
-  padding: 8px 8px 8px 0;
-  border-bottom: 1px solid #eee;
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-`;
-const ButtonRow = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-  margin-top: 16px;
 `;
 
-const ActionButton = styled.button`
-  padding: 10px 18px;
-  border: none;
+const PropertyItem = styled.li`
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 8px;
+  border: 1px solid #eee;
   border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #1177BB;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #1a86cc; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
-`;
-const RemoveButton = styled(ActionButton)`
-  min-width: 120px;
-  text-align: center;
+  overflow-wrap: anywhere;
 `;
 
 export const IncidentPropertyInformation: React.FC = () => {
@@ -333,53 +254,72 @@ export const IncidentPropertyInformation: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px' }}>
-            <InlineFourGrid>
-              <FormGroup>
-                <Label htmlFor="ownerName">Property Owner's Name</Label>
-                <Input id="ownerName" name="ownerName" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Owner name" />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="ownerContact">Owner's Contact Information</Label>
-                <Input id="ownerContact" name="ownerContact" value={ownerContact} onChange={(e) => setOwnerContact(e.target.value)} placeholder="Phone / Email" />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="occupantName">Occupant's Name (if different from owner)</Label>
-                <Input id="occupantName" name="occupantName" value={occupantName} onChange={(e) => setOccupantName(e.target.value)} placeholder="Occupant name" />
-              </FormGroup>
-              <FormGroup>
-                <Label htmlFor="occupantContact">Occupant's Contact Information</Label>
-                <Input id="occupantContact" name="occupantContact" value={occupantContact} onChange={(e) => setOccupantContact(e.target.value)} placeholder="Phone / Email" />
-              </FormGroup>
-            </InlineFourGrid>
-          </div>
-          <div style={{ marginTop: '12px' }}>
-            <OptionsRow>
-              <div style={{ flex: '1 1 420px' }}>
-                <FormGroup>
-                  <Label htmlFor="legalDescription">Legal Description of the Property</Label>
+          <FormPanel>
+            <PropertyLayout>
+              <div aria-label="Property fields">
+                <FormSectionTitle>Property Details</FormSectionTitle>
+                <FormField>
+                  <FormLabel htmlFor="ownerName">Property Owner's Name</FormLabel>
+                  <FormInput id="ownerName" name="ownerName" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} placeholder="Owner name" />
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="ownerContact">Owner's Contact Information</FormLabel>
+                  <FormInput id="ownerContact" name="ownerContact" value={ownerContact} onChange={(e) => setOwnerContact(e.target.value)} placeholder="Phone / Email" />
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="occupantName">Occupant's Name (if different from owner)</FormLabel>
+                  <FormInput id="occupantName" name="occupantName" value={occupantName} onChange={(e) => setOccupantName(e.target.value)} placeholder="Occupant name" />
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="occupantContact">Occupant's Contact Information</FormLabel>
+                  <FormInput id="occupantContact" name="occupantContact" value={occupantContact} onChange={(e) => setOccupantContact(e.target.value)} placeholder="Phone / Email" />
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="legalDescription">Legal Description of the Property</FormLabel>
                   <SelectInline>
-                    <Select id="legalDescription" name="legalDescription" value={legalDescription} onChange={(e) => setLegalDescription(e.target.value)}>
+                    <FormSelect id="legalDescription" name="legalDescription" value={legalDescription} onChange={(e) => setLegalDescription(e.target.value)}>
                       <option value="">Select...</option>
                       {legalOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                    </Select>
-                    <OptionButton type="button" onClick={() => setShowLegalModal(true)}>Options</OptionButton>
+                    </FormSelect>
+                    <FormButton type="button" onClick={() => setShowLegalModal(true)}>Options</FormButton>
                   </SelectInline>
-                </FormGroup>
-              </div>
-              <div style={{ flex: '1 1 420px' }}>
-                <FormGroup>
-                  <Label htmlFor="propertyType">Type of Property</Label>
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="propertyType">Type of Property</FormLabel>
                   <SelectInline>
-                    <Select id="propertyType" name="propertyType" value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
+                    <FormSelect id="propertyType" name="propertyType" value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
                       <option value="">Select...</option>
                       {typeOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                    </Select>
-                    <OptionButton type="button" onClick={() => setShowTypeModal(true)}>Options</OptionButton>
+                    </FormSelect>
+                    <FormButton type="button" onClick={() => setShowTypeModal(true)}>Options</FormButton>
                   </SelectInline>
-                </FormGroup>
+                </FormField>
+                <FormButton type="button" onClick={addProperty}>Add Property</FormButton>
               </div>
-            </OptionsRow>
+              <Section aria-labelledby="properties-added">
+                <FormSectionTitle as="h3" id="properties-added">Properties Added</FormSectionTitle>
+                {properties.length === 0 ? (
+                  <p style={{ color: '#666' }}>No properties added yet.</p>
+                ) : (
+                  <PropertiesList>
+                    {properties.map((p, idx) => (
+                      <PropertyItem key={idx}>
+                        <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeProperty(idx)}>Remove</FormButton>
+                        <div style={{ minWidth: 0 }}>
+                          <div><strong>Owner:</strong> {p.ownerName || '—'}</div>
+                          <div><strong>Type:</strong> {p.propertyType || '—'}</div>
+                          <div><strong>Legal:</strong> {p.legalDescription || '—'}</div>
+                        </div>
+                      </PropertyItem>
+                    ))}
+                  </PropertiesList>
+                )}
+              </Section>
+            </PropertyLayout>
+            <FormActions>
+              <FormButton type="button" onClick={handleSaveAndContinue}>Save & Continue to Damage / Loss Reporting</FormButton>
+            </FormActions>
+          </FormPanel>
             <DropdownOptionsModal
               isOpen={showLegalModal}
               title="Manage Legal Description Options"
@@ -394,36 +334,8 @@ export const IncidentPropertyInformation: React.FC = () => {
               onClose={() => setShowTypeModal(false)}
               onUpdate={(next) => setTypeOptions(next)}
             />
-            <div style={{ marginTop: '12px' }}>
-              <ActionButton type="button" onClick={addProperty}>Add Property</ActionButton>
-            </div>
-          </div>
-        </div>
-      </Section>
-      <Section aria-labelledby="properties-added">
-        <div style={{ marginTop: '12px' }}>
-          {properties.length === 0 ? (
-            <p style={{ color: '#666' }}>No properties added yet.</p>
-          ) : (
-            <>
-              <Label id="properties-added">Properties Added</Label>
-              <PropertiesList>
-                {properties.map((p, idx) => (
-                  <PropertyItem key={idx}>
-                    <RemoveButton type="button" onClick={() => removeProperty(idx)}>Remove</RemoveButton>
-                    <span><strong>Owner:</strong> {p.ownerName || '—'}</span>
-                    <span><strong>Type:</strong> {p.propertyType || '—'}</span>
-                    <span><strong>Legal:</strong> {p.legalDescription || '—'}</span>
-                  </PropertyItem>
-                ))}
-              </PropertiesList>
-            </>
-          )}
-        </div>
-      </Section>
-      <ButtonRow>
-        <ActionButton onClick={handleSaveAndContinue}>Save & Continue to Damage / Loss Reporting</ActionButton>
-      </ButtonRow>
-    </MainContent>
+                </div>
+              </Section>
+            </MainContent>
   );
 };

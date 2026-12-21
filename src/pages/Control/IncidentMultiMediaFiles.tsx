@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
+import { FormActions, FormButton, FormGrid, FormPanel, FormSectionTitle } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 import { recordIncidentAudit } from '../../lib/utils';
@@ -32,15 +33,6 @@ const Paragraph = styled.p` font-size: 125%; letter-spacing: 1.25px; line-height
 const HeaderImage = styled.img` width: 224px; height: auto; max-width: 224px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
 const ImagePlaceholder = styled.div` width: 224px; height: 160px; background: #f5f5f5; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #666; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
 
-const UploadSection = styled.div`
-  background: linear-gradient(to bottom, #f8f9fa 0%, #e9ecef 100%);
-  padding: 16px;
-  border-radius: 8px;
-  margin-top: 12px;
-  border: 2px solid #1177BB;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.08);
-`;
-
 const FileInput = styled.input`
   display: none;
 `;
@@ -56,6 +48,7 @@ const FileInputLabel = styled.label`
   font-weight: 600;
   transition: background-color 0.2s ease;
   margin-right: 8px;
+  && { color: white; }
   &:hover { background-color: #0f5c99; }
 `;
 
@@ -92,13 +85,17 @@ const MediaList = styled.div`
 
 const MediaItem = styled.div`
   display: grid;
-  grid-template-columns: 1fr auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
   gap: 8px;
   align-items: center;
   background: white;
   border: 1px solid #E1E1E1;
   border-radius: 6px;
   padding: 10px;
+  @media (max-width: 1000px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    & > div { grid-column: 1 / -1; }
+  }
 `;
 
 const MediaActionsButton = styled.button<{ $variant?: 'primary' | 'danger' }>`
@@ -125,26 +122,8 @@ const ViewerContainer = styled.div`
   justify-content: center;
 `;
 
-const ButtonRow = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-  margin-top: 16px;
-`;
-
-const ActionButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #1177BB;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #1a86cc; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
+const MediaFormActions = styled(FormActions)`
+  flex-wrap: wrap;
 `;
 
 export const IncidentMultiMediaFiles: React.FC = () => {
@@ -405,15 +384,16 @@ export const IncidentMultiMediaFiles: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <FlexRow style={{ marginTop: '16px' }}>
-            <Column $width="58%">
-              <UploadSection>
+          <FormPanel>
+            <FormGrid>
+              <section aria-labelledby="media-files-title">
+                <FormSectionTitle id="media-files-title">Media Files</FormSectionTitle>
                 {error && <Message $variant="error">{error}</Message>}
                 {success && <Message $variant="success">{success}</Message>}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <FileInput id="incident-media-upload" type="file" accept="image/*,video/*" multiple onChange={onFileSelect} />
                   <FileInputLabel htmlFor="incident-media-upload">Select Files</FileInputLabel>
-                  <UploadButton onClick={handleUpload} disabled={uploading || !incidentNumber || selectedFiles.length === 0}>
+                  <UploadButton className="warning-action" type="button" onClick={handleUpload} disabled={uploading || !incidentNumber || selectedFiles.length === 0}>
                     {uploading ? 'Uploading...' : 'Upload'}
                   </UploadButton>
                   {selectedFiles.length > 0 && (
@@ -424,41 +404,42 @@ export const IncidentMultiMediaFiles: React.FC = () => {
                 </div>
                 <MediaList>
                   {mediaItems.map((item) => (
-                    <MediaItem key={item.id}>
+                    <MediaItem key={item.file_path}>
                       <div style={{ fontSize: '13px', color: '#1177BB', fontWeight: 600, wordBreak: 'break-word' }}>
                         {item.file_name}
                       </div>
                       <div style={{ fontSize: '12px', color: '#555' }}>{formatSize(item.file_size)}</div>
-                      <MediaActionsButton onClick={() => openItem(item)}>Open</MediaActionsButton>
-                      <MediaActionsButton onClick={() => downloadItem(item)}>Download</MediaActionsButton>
-                      <MediaActionsButton $variant="danger" onClick={() => deleteItem(item)}>Delete</MediaActionsButton>
+                      <MediaActionsButton type="button" onClick={() => openItem(item)}>Open</MediaActionsButton>
+                      <MediaActionsButton type="button" onClick={() => downloadItem(item)}>Download</MediaActionsButton>
+                      <MediaActionsButton className="danger-action" type="button" $variant="danger" onClick={() => deleteItem(item)}>Delete</MediaActionsButton>
                     </MediaItem>
                   ))}
                 </MediaList>
-              </UploadSection>
-            </Column>
-            <Column $width="40%">
-              <ViewerContainer>
-                {viewerItem && viewerUrl ? (
-                  (/^video\//i.test(String(viewerItem.mime_type || '')) ? (
-                    <video src={viewerUrl} controls style={{ maxWidth: '100%', maxHeight: 360, borderRadius: 6 }} />
+              </section>
+              <section aria-labelledby="media-preview-title">
+                <FormSectionTitle id="media-preview-title">Media Preview</FormSectionTitle>
+                <ViewerContainer>
+                  {viewerItem && viewerUrl ? (
+                    (/^video\//i.test(String(viewerItem.mime_type || '')) ? (
+                      <video src={viewerUrl} controls style={{ maxWidth: '100%', maxHeight: 360, borderRadius: 6 }} />
+                    ) : (
+                      <img src={viewerUrl} alt={viewerItem.file_name || 'media'} style={{ maxWidth: '100%', maxHeight: 360, borderRadius: 6 }} />
+                    ))
                   ) : (
-                    <img src={viewerUrl} alt={viewerItem.file_name || 'media'} style={{ maxWidth: '100%', maxHeight: 360, borderRadius: 6 }} />
-                  ))
-                ) : (
-                  <div style={{ color: '#666', fontSize: '13px' }}>Select a file to preview</div>
-                )}
-              </ViewerContainer>
-            </Column>
-          </FlexRow>
+                    <div style={{ color: '#666', fontSize: '13px' }}>Select a file to preview</div>
+                  )}
+                </ViewerContainer>
+              </section>
+            </FormGrid>
+            <MediaFormActions>
+              <FormButton type="button" onClick={commitPending} disabled={!incidentNumber || mediaItems.filter(m => m.pending).length === 0}>
+                Save Files
+              </FormButton>
+              <FormButton type="button" onClick={saveAndContinue}>Save & Continue to Record Lock Status</FormButton>
+            </MediaFormActions>
+          </FormPanel>
         </div>
       </Section>
-      <ButtonRow>
-        <ActionButton onClick={commitPending} disabled={!incidentNumber || mediaItems.filter(m => m.pending).length === 0}>
-          Save Files
-        </ActionButton>
-        <ActionButton onClick={saveAndContinue}>Save & Continue to Record Lock Status</ActionButton>
-      </ButtonRow>
     </MainContent>
   );
 };

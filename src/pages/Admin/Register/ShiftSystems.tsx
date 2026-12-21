@@ -128,6 +128,7 @@ const Divider = styled.hr`
 
   const SelectorRow = styled.div`
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     margin: 8px 0 4px;
@@ -153,8 +154,10 @@ const Divider = styled.hr`
     padding: 8px 12px;
     font-size: 1rem;
     color: #333;
+    flex: 1 1 280px;
     width: 520px;
-    min-width: 520px;
+    min-width: 0;
+    max-width: 520px;
     box-shadow: 0 1px 2px rgba(0,0,0,0.04);
     transition: border-color 0.2s ease;
 
@@ -169,16 +172,16 @@ const Divider = styled.hr`
     }
     
     @media (max-width: 768px) {
+      flex: none;
       width: 100%;
-      min-width: 100%;
+      max-width: none;
     }
   `;
 
   const DefaultHelper = styled.div`
-    flex-basis: 100%;
+    flex: 0 1 auto;
     font-size: calc(0.9rem + 1px);
     color: #666;
-    margin-top: 2px;
   `;
 
 const HeaderImage = styled.img`

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
+import { FormActions, FormButton, FormField, FormGrid, FormLabel, FormPanel, FormSectionTitle, FormSelect, FormTextarea } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -86,83 +87,8 @@ const ImagePlaceholder = styled.div`
 `;
 
 
-const Label = styled.label`
-  font-weight: bold;
-  font-size: 12px;
-  margin-bottom: 5px;
-  color: #444;
-`;
-
-const Select = styled.select`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  background-color: white;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
-
-const TextArea = styled.textarea`
-  width: 332px;
-  min-width: 332px;
-  max-width: 332px;
-  padding: 8px 32px 8px 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  resize: vertical;
-  min-height: 60px;
-  box-sizing: border-box;
-  overflow-x: hidden;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
-
-const FormGroup = styled.div`
-  margin-bottom: 10px;
-  display: flex;
-  flex-direction: column;
-`;
-
-const InlineRow = styled.div`
-  display: grid;
-  grid-template-columns: 120px 120px 120px 332px 130px;
-  column-gap: 10px;
-  align-items: end;
-  width: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-`;
-const SmallGroup = styled(FormGroup)`
-  width: 120px;
-`;
-
-const DescriptionGroup = styled(FormGroup)`
-  width: 332px;
-  min-width: 332px;
-  max-width: 332px;
-`;
-
-const ButtonRow = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-  margin-top: 16px;
-`;
-
-const ActionButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #1177BB;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #1a86cc; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
+const CasualtiesLayout = styled(FormGrid)`
+  select, textarea { box-sizing: border-box; }
 `;
 
 export const IncidentCasualtiesAndFatalities: React.FC = () => {
@@ -254,108 +180,88 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px' }}>
-            <InlineRow>
-              <SmallGroup>
-                <Label htmlFor="type">Casualty / Fatality</Label>
-                <DropdownFixed id="type" name="type" value={entry.type} onChange={onEntryChange}>
-                  <option value="">Select...</option>
-                  <option value="Casualty">Casualty</option>
-                  <option value="Fatality">Fatality</option>
-                </DropdownFixed>
-              </SmallGroup>
-              <SmallGroup>
-                <Label htmlFor="gender">Gender</Label>
-                <DropdownFixed id="gender" name="gender" value={entry.gender} onChange={onEntryChange}>
-                  <option value="">Select...</option>
-                  <option value="Female">Female</option>
-                  <option value="Male">Male</option>
-                </DropdownFixed>
-              </SmallGroup>
-              <SmallGroup>
-                <Label htmlFor="ageGroup">Age Group</Label>
-                <DropdownFixed id="ageGroup" name="ageGroup" value={entry.ageGroup} onChange={onEntryChange}>
-                  <option value="">Select...</option>
-                  <option value="Adult">Adult</option>
-                  <option value="Child">Child</option>
-                </DropdownFixed>
-              </SmallGroup>
-              <DescriptionGroup>
-                <Label htmlFor="description">Description</Label>
-                <TextArea id="description" name="description" value={entry.description} onChange={onEntryChange} placeholder="Enter details" />
-              </DescriptionGroup>
-              <FormGroup>
-                <Label>&nbsp;</Label>
-                <ButtonFixed type="button" onClick={addRecord}>Add</ButtonFixed>
-              </FormGroup>
-            </InlineRow>
-          </div>
-
-          <div style={{ marginTop: '12px' }}>
-            <Section>
+          <FormPanel>
+            <CasualtiesLayout>
+              <div aria-label="Casualty fields">
+                <FormSectionTitle>Casualty and Fatality Details</FormSectionTitle>
+                <FormField>
+                  <FormLabel htmlFor="type">Casualty / Fatality</FormLabel>
+                  <FormSelect id="type" name="type" value={entry.type} onChange={onEntryChange}>
+                    <option value="">Select...</option>
+                    <option value="Casualty">Casualty</option>
+                    <option value="Fatality">Fatality</option>
+                  </FormSelect>
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="gender">Gender</FormLabel>
+                  <FormSelect id="gender" name="gender" value={entry.gender} onChange={onEntryChange}>
+                    <option value="">Select...</option>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                  </FormSelect>
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="ageGroup">Age Group</FormLabel>
+                  <FormSelect id="ageGroup" name="ageGroup" value={entry.ageGroup} onChange={onEntryChange}>
+                    <option value="">Select...</option>
+                    <option value="Adult">Adult</option>
+                    <option value="Child">Child</option>
+                  </FormSelect>
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="description">Description</FormLabel>
+                  <FormTextarea id="description" name="description" value={entry.description} onChange={onEntryChange} placeholder="Enter details" />
+                </FormField>
+                <FormButton type="button" onClick={addRecord}>Add</FormButton>
+              </div>
+              <Section aria-labelledby="casualty-records-title">
+                <FormSectionTitle as="h3" id="casualty-records-title">Casualties and Fatalities</FormSectionTitle>
               {records.length === 0 ? (
                 <p style={{ color: '#666' }}>No casualties or fatalities added yet.</p>
               ) : (
                 <RecordsList>
                   {records.map((r, idx) => (
                     <RecordItem key={idx}>
-                      <ButtonFixed type="button" onClick={() => removeRecord(idx)}>Remove</ButtonFixed>
-                      <RecordMeta><strong>{r.type}</strong> — {r.gender}, {r.ageGroup}</RecordMeta>
-                      <RecordDesc>{r.description}</RecordDesc>
+                      <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeRecord(idx)}>Remove</FormButton>
+                      <div style={{ minWidth: 0 }}>
+                        <div><strong>{r.type}</strong> — {r.gender}, {r.ageGroup}</div>
+                        <RecordDesc>{r.description}</RecordDesc>
+                      </div>
                     </RecordItem>
                   ))}
                 </RecordsList>
               )}
-            </Section>
-          </div>
-        </div>
-      </Section>
-      <ButtonRow>
-        <ActionButton onClick={onSave}>Save & Continue to Property Information</ActionButton>
-      </ButtonRow>
-    </MainContent>
-  );
-};
+                          </Section>
+                        </CasualtiesLayout>
+                        <FormActions>
+                          <FormButton type="button" onClick={onSave}>Save & Continue to Property Information</FormButton>
+                        </FormActions>
+                      </FormPanel>
+                    </div>
+                  </Section>
+                </MainContent>
+              );
+            };
 
+            const RecordsList = styled.ul`
+              display: grid;
+              gap: 12px;
+              list-style: none;
+              padding: 0;
+              margin: 0;
+            `;
 
-const ButtonFixed = styled(ActionButton)`
-  min-width: 120px;
-  text-align: center;
-`;
+            const RecordItem = styled.li`
+              display: flex;
+              align-items: flex-start;
+              gap: 12px;
+              padding: 8px;
+              border: 1px solid #eee;
+              border-radius: 6px;
+            `;
 
-const RecordsList = styled.ul`
-  list-style: none;
-  padding: 0 8px;
-  margin: 0;
-  width: 100%;
-  box-sizing: border-box;
-  overflow-x: hidden;
-`;
-
-const RecordItem = styled.li`
-  display: grid;
-  grid-template-columns: 120px auto 1fr;
-  column-gap: 8px;
-  align-items: start;
-  padding: 8px 8px 8px 0;
-  border-bottom: 1px solid #eee;
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-`;
-
-const RecordMeta = styled.span`
-  white-space: normal;
-`;
-
-const RecordDesc = styled.span`
-  color: #333;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-`;
-const DropdownFixed = styled(Select)`
-  width: 120px;
-  min-width: 120px;
-  max-width: 120px;
-`;
+            const RecordDesc = styled.div`
+              color: #333;
+              overflow-wrap: anywhere;
+              white-space: pre-wrap;
+            `;

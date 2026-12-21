@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
+import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 import { DropdownOptionsModal } from '../../components/UI/DropdownOptionsModal';
@@ -29,78 +30,33 @@ const Divider = styled.hr` width: 100%; border: 5px solid #FF9900; border-radius
 const Paragraph = styled.p` font-size: 125%; letter-spacing: 1.25px; line-height: 25px; text-align: justify; margin-bottom: 15px;`;
 const HeaderImage = styled.img` width: 224px; height: auto; max-width: 224px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
 const ImagePlaceholder = styled.div` width: 224px; height: 160px; background: #f5f5f5; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #666; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
-const Input = styled.input` width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 3px; font-size: 13px; &:focus { border-color: #1177BB; outline: none; }`;
-
-const Label = styled.label`
-  font-weight: bold;
-  font-size: 12px;
-  margin-bottom: 5px;
-  color: #444;
+const EquipmentLayout = styled(FormGrid)`
+  input, select { box-sizing: border-box; }
 `;
 
-const Select = styled.select`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  background-color: white;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
 const SelectInline = styled.div`
   display: flex;
   gap: 8px;
   align-items: center;
-  flex-wrap: wrap;
-`;
-const OptionButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #FF9900;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #FFB533; }
-  &:active { transform: translateY(1px); }
+  select { min-width: 0; }
 `;
 
-const InlineButton = styled.button`
-  padding: 8px 14px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 13px;
-  background-color: #1177BB;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #1a86cc; }
-  &:active { transform: translateY(1px); }
+const ItemList = styled.ul`
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
 `;
 
-const ButtonRow = styled.div`
+const Item = styled.li`
   display: flex;
   gap: 12px;
-  justify-content: flex-start;
-  margin-top: 16px;
-`;
-
-const ActionButton = styled.button`
-  padding: 10px 18px;
-  border: none;
+  align-items: flex-start;
+  padding: 8px;
+  border: 1px solid #eee;
   border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #1177BB;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #1a86cc; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
+  overflow-wrap: anywhere;
 `;
 
 export const IncidentEquipmentUsed: React.FC = () => {
@@ -232,80 +188,81 @@ export const IncidentEquipmentUsed: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px' }}>
-            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <Label htmlFor="vehiclesUsed">Fire Vehicles Used</Label>
-                <SelectInline>
-                  <Select id="vehiclesUsed" name="vehiclesUsed" value={vehiclesUsed} onChange={(e) => setVehiclesUsed(e.target.value)} style={{ width: '280px' }}>
-                    <option value="">Select...</option>
-                    {vehiclesOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                  </Select>
-                  <InlineButton type="button" onClick={addVehicle}>Add Vehicle</InlineButton>
-                </SelectInline>
+          <FormPanel>
+            <EquipmentLayout>
+              <div aria-label="Equipment fields">
+                <FormSectionTitle>Equipment Details</FormSectionTitle>
+                <FormField>
+                  <FormLabel htmlFor="vehiclesUsed">Fire Vehicles Used</FormLabel>
+                  <SelectInline>
+                    <FormSelect id="vehiclesUsed" name="vehiclesUsed" value={vehiclesUsed} onChange={(e) => setVehiclesUsed(e.target.value)}>
+                      <option value="">Select...</option>
+                      {vehiclesOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                    </FormSelect>
+                    <FormButton type="button" onClick={addVehicle}>Add Vehicle</FormButton>
+                  </SelectInline>
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="equipmentUsed">Equipment Used</FormLabel>
+                  <SelectInline>
+                    <FormSelect id="equipmentUsed" name="equipmentUsed" value={equipmentUsed} onChange={(e) => setEquipmentUsed(e.target.value)}>
+                      <option value="">Select...</option>
+                      {equipmentOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                    </FormSelect>
+                    <FormButton type="button" onClick={() => setShowEquipModal(true)}>Options</FormButton>
+                  </SelectInline>
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="quantity">Quantity</FormLabel>
+                  <FormInput id="quantity" name="quantity" type="number" min="0" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="timeUsed">Time Used</FormLabel>
+                  <FormInput id="timeUsed" name="timeUsed" type="time" value={timeUsed} onChange={(e) => setTimeUsed(e.target.value)} />
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="perUnitRate">Per Unit Rate</FormLabel>
+                  <FormInput id="perUnitRate" name="perUnitRate" type="number" min="0" step="0.01" value={perUnitRate} onChange={(e) => setPerUnitRate(e.target.value)} />
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="costOfUse">Cost of Use</FormLabel>
+                  <FormInput id="costOfUse" name="costOfUse" type="number" step="0.01" value={costOfUse} readOnly />
+                </FormField>
+                <FormField>
+                  <FormLabel htmlFor="totalCost">Total Cost</FormLabel>
+                  <FormInput id="totalCost" name="totalCost" type="number" step="0.01" value={totalCost} readOnly />
+                </FormField>
+                <FormButton type="button" onClick={addEquipment}>Add Equipment</FormButton>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <Label htmlFor="equipmentUsed">Equipment Used</Label>
-                <SelectInline>
-                  <Select id="equipmentUsed" name="equipmentUsed" value={equipmentUsed} onChange={(e) => setEquipmentUsed(e.target.value)} style={{ width: '280px' }}>
-                    <option value="">Select...</option>
-                    {equipmentOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
-                  </Select>
-                  <OptionButton type="button" onClick={() => setShowEquipModal(true)}>Options</OptionButton>
-                  <InlineButton type="button" onClick={addEquipment}>Add Equipment</InlineButton>
-                </SelectInline>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', minWidth: '140px' }}>
-                <Label htmlFor="quantity">Quantity</Label>
-                <Input id="quantity" name="quantity" type="number" min="0" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', minWidth: '160px' }}>
-                <Label htmlFor="timeUsed">Time Used</Label>
-                <Input id="timeUsed" name="timeUsed" type="time" value={timeUsed} onChange={(e) => setTimeUsed(e.target.value)} />
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', minWidth: '160px' }}>
-                <Label htmlFor="perUnitRate">Per Unit Rate</Label>
-                <Input id="perUnitRate" name="perUnitRate" type="number" min="0" step="0.01" value={perUnitRate} onChange={(e) => setPerUnitRate(e.target.value)} />
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', minWidth: '160px' }}>
-                <Label htmlFor="costOfUse">Cost of Use</Label>
-                <Input id="costOfUse" name="costOfUse" type="number" step="0.01" value={costOfUse} readOnly />
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', minWidth: '180px', marginLeft: 'auto' }}>
-                <Label htmlFor="totalCost">Total Cost</Label>
-                <Input id="totalCost" name="totalCost" type="number" step="0.01" value={totalCost} readOnly />
-              </div>
-            </div>
-            <div style={{ marginTop: '16px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '80px 120px 1fr 120px 140px 120px 120px', gap: '8px', alignItems: 'center' }}>
-                <div style={{ fontWeight: 700, color: '#1177BB' }}>Action</div>
-                <div style={{ fontWeight: 700, color: '#1177BB' }}>Type</div>
-                <div style={{ fontWeight: 700, color: '#1177BB' }}>Name</div>
-                <div style={{ fontWeight: 700, color: '#1177BB' }}>Quantity</div>
-                <div style={{ fontWeight: 700, color: '#1177BB' }}>Time Used</div>
-                <div style={{ fontWeight: 700, color: '#1177BB' }}>Per Unit Rate</div>
-                <div style={{ fontWeight: 700, color: '#1177BB' }}>Cost of Use</div>
+              <Section aria-labelledby="equipment-items-title">
+                <FormSectionTitle as="h3" id="equipment-items-title">Items Added</FormSectionTitle>
                 {items.length === 0 ? (
-                  <>
-                    <div style={{ gridColumn: '1 / -1', color: '#666', padding: '8px 0' }}>No items added</div>
-                  </>
+                  <p style={{ color: '#666' }}>No items added</p>
                 ) : (
-                  items.map((it, idx) => (
-                    <React.Fragment key={idx}>
-                      <div><InlineButton type="button" onClick={() => removeItem(idx)}>Remove</InlineButton></div>
-                      <div>{it.type}</div>
-                      <div>{it.name}</div>
-                      <div>{it.type === 'Equipment' ? (it.quantity || '') : ''}</div>
-                      <div>{it.type === 'Equipment' ? (it.timeUsed || '') : ''}</div>
-                      <div>{it.type === 'Equipment' ? (it.perUnitRate || '') : ''}</div>
-                      <div>{it.type === 'Equipment' ? (it.costOfUse || '') : ''}</div>
-                    </React.Fragment>
-                  ))
+                  <ItemList>
+                    {items.map((it, idx) => (
+                      <Item key={idx}>
+                        <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeItem(idx)}>Remove</FormButton>
+                        <div style={{ minWidth: 0 }}>
+                          <div><strong>Type:</strong> {it.type}</div>
+                          <div><strong>Name:</strong> {it.name}</div>
+                          {it.type === 'Equipment' && <>
+                            <div><strong>Quantity:</strong> {it.quantity || ''}</div>
+                            <div><strong>Time Used:</strong> {it.timeUsed || ''}</div>
+                            <div><strong>Per Unit Rate:</strong> {it.perUnitRate || ''}</div>
+                            <div><strong>Cost of Use:</strong> {it.costOfUse || ''}</div>
+                          </>}
+                        </div>
+                      </Item>
+                    ))}
+                  </ItemList>
                 )}
-              </div>
-            </div>
+              </Section>
+            </EquipmentLayout>
+            <FormActions>
+              <FormButton type="button" onClick={handleSaveAndContinue}>Save & Continue to Incident Route Finder</FormButton>
+            </FormActions>
+          </FormPanel>
             <DropdownOptionsModal
               isOpen={showEquipModal}
               title="Manage Equipment Used Options"
@@ -313,12 +270,8 @@ export const IncidentEquipmentUsed: React.FC = () => {
               onClose={() => setShowEquipModal(false)}
               onUpdate={(next) => setEquipmentOptions(next)}
             />
-          </div>
         </div>
       </Section>
-      <ButtonRow>
-        <ActionButton onClick={handleSaveAndContinue}>Save & Continue to Incident Route Finder</ActionButton>
-      </ButtonRow>
     </MainContent>
   );
 };

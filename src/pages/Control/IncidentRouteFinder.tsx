@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
+import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -28,37 +29,8 @@ const Divider = styled.hr` width: 100%; border: 5px solid #FF9900; border-radius
 const Paragraph = styled.p` font-size: 125%; letter-spacing: 1.25px; line-height: 25px; text-align: justify; margin-bottom: 15px;`;
 const HeaderImage = styled.img` width: 224px; height: auto; max-width: 224px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
 const ImagePlaceholder = styled.div` width: 224px; height: 160px; background: #f5f5f5; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #666; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
-const Input = styled.input` width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 3px; font-size: 13px; &:focus { border-color: #1177BB; outline: none; }`;
-const Label = styled.label` font-weight: bold; font-size: 12px; margin-bottom: 5px; color: #444;`;
-const FormRow = styled.div` display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; margin-top: 12px; `;
-const TopControlsRow = styled.div`
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 12px;
-`;
-const TwoColumnRow = styled.div`
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  align-items: start;
-  margin-top: 12px;
-  @media (max-width: 768px) {
-    grid-template-columns: 1fr;
-  }
-`;
-const DirectionsContainer = styled.div`
-  margin-top: 16px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  padding: 12px;
-  background: #fafafa;
-`;
-const DirectionsTitle = styled.h2`
-  font-size: 1.25rem;
-  margin: 0 0 8px 0;
-  color: #1177BB;
+const RouteLayout = styled(FormGrid)`
+  input { box-sizing: border-box; }
 `;
 const DirectionsList = styled.ol`
   margin: 0;
@@ -104,11 +76,6 @@ const SavedRoutesContainer = styled.div`
   border-radius: 8px;
   padding: 12px;
   background: #fafafa;
-`;
-const SavedRoutesTitle = styled.h2`
-  font-size: 1.25rem;
-  margin: 0 0 8px 0;
-  color: #1177BB;
 `;
 const SavedRoutesList = styled.div`
   display: flex;
@@ -166,30 +133,12 @@ const SecondaryButton = styled.button`
   &:active { transform: translateY(1px); }
 `;
 
-
-
-
-
-
-const ActionButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #1177BB;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #1a86cc; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
-`;
-
 export const IncidentRouteFinder: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('incident-route-finder', '/images/ControlRoom.png');
-  const [incidentNumber, setIncidentNumber] = useState('');
+  const [incidentNumber] = useState(() => localStorage.getItem('vfh_current_incident_number') || '');
   const [fromAddress, setFromAddress] = useState('');
+  const [originNotice, setOriginNotice] = useState('');
+  const fromAddressEdited = React.useRef(false);
   const [toAddress, setToAddress] = useState('');
   const [directions, setDirections] = useState<{ text: string; distance: string; duration: string }[]>([]);
   const [routeSummary, setRouteSummary] = useState<{ distance: string; duration: string } | null>(null);
@@ -212,7 +161,6 @@ export const IncidentRouteFinder: React.FC = () => {
   const [updatingRouteId, setUpdatingRouteId] = useState<string | null>(null);
   const [deletingRouteId, setDeletingRouteId] = useState<string | null>(null);
   const navigate = useNavigate();
-  useEffect(() => { setIncidentNumber(localStorage.getItem('vfh_current_incident_number') || ''); }, []);
   const storageKey = (inc: string) => `vfh_route_directions_${inc}`;
   const formatDistance = (m: number) => {
     if (m >= 1000) return `${(m / 1000).toFixed(1)} km`;
@@ -359,7 +307,9 @@ export const IncidentRouteFinder: React.FC = () => {
     };
   }, [toAddress, toFocused]);
   const selectFromSuggestion = (label: string) => {
+    fromAddressEdited.current = true;
     setFromAddress(label);
+    setOriginNotice('');
     setFromSuggestions([]);
   };
   const selectToSuggestion = (label: string) => {
@@ -376,52 +326,81 @@ export const IncidentRouteFinder: React.FC = () => {
     fetchTurnByTurn(fromAddress, toAddress);
   };
   useEffect(() => {
-    const inc = localStorage.getItem('vfh_current_incident_number') || '';
+    const inc = incidentNumber;
+    let active = true;
     if (!inc) {
-      setDirections([]);
-      setRouteSummary(null);
-      return;
+      setOriginNotice('No active incident was found. Enter the origin address manually.');
+      return () => { active = false; };
     }
-    try {
-      const raw = localStorage.getItem(storageKey(inc));
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.directions)) {
-          setFromAddress(parsed.fromAddress || '');
-          setToAddress(parsed.toAddress || '');
-          setDirections(parsed.directions);
-          setRouteSummary(parsed.routeSummary || null);
-          setFromSuggestions([]);
-          setToSuggestions([]);
+
+    const loadOrigin = async () => {
+      try {
+        const raw = localStorage.getItem(storageKey(inc));
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.directions)) {
+            if (!fromAddressEdited.current) setFromAddress(parsed.fromAddress || '');
+            setToAddress(parsed.toAddress || '');
+            setDirections(parsed.directions);
+            setRouteSummary(parsed.routeSummary || null);
+            if (parsed.fromAddress) return;
+          }
+        } else {
+          const { data, error } = await supabase
+            .from('03_ecc_03_09_Incident_Route_Finder')
+            .select('address_from,address_to,directions,route_distance,route_duration,created_at')
+            .eq('incident_number', inc)
+            .order('created_at', { ascending: false })
+            .limit(1);
+          if (error) throw error;
+          if (!active) return;
+          if (data && data.length > 0) {
+            const row = data[0];
+            const items = Array.isArray(row.directions) ? row.directions : [];
+            const summary = { distance: row.route_distance || '', duration: row.route_duration || '' };
+            if (!fromAddressEdited.current) setFromAddress(row.address_from || '');
+            setToAddress(row.address_to || '');
+            setDirections(items);
+            setRouteSummary(summary);
+            try {
+              localStorage.setItem(storageKey(inc), JSON.stringify({ fromAddress: row.address_from || '', toAddress: row.address_to || '', directions: items, routeSummary: summary }));
+            } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+            if (row.address_from) return;
+          }
+        }
+        const { data: resources, error: resourcesError } = await supabase
+          .from('03_ecc_03_03_Responding_Resources')
+          .select('responding_vehicles')
+          .eq('incident_number', inc)
+          .limit(1);
+        if (resourcesError) throw resourcesError;
+        const vehicles = resources?.[0]?.responding_vehicles;
+        const stationId = Array.isArray(vehicles) ? vehicles.find(vehicle => vehicle?.station_id)?.station_id : null;
+        if (!stationId) {
+          if (active && !fromAddressEdited.current) setOriginNotice('No responding station was found. Enter the origin address manually.');
           return;
         }
-      }
-    } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-    (async () => {
-      try {
-        const { data } = await supabase
-          .from('03_ecc_03_09_Incident_Route_Finder')
-          .select('address_from,address_to,directions,route_distance,route_duration,created_at')
-          .eq('incident_number', inc)
-          .order('created_at', { ascending: false })
+        const { data: stations, error: stationError } = await supabase
+          .from('02_admin_register_fd3_stations')
+          .select('fire_station_name, fire_station_building_number, fire_station_street_name, fire_station_suburb, fire_station_city')
+          .eq('id', stationId)
           .limit(1);
-        if (data && data.length > 0) {
-          const row: any = data[0];
-          const items = Array.isArray(row?.directions) ? row.directions : [];
-          const summary = { distance: row?.route_distance || '', duration: row?.route_duration || '' };
-          setFromAddress(row?.address_from || '');
-          setToAddress(row?.address_to || '');
-          setDirections(items);
-          setRouteSummary(summary);
-          try {
-            const payload = { fromAddress: row?.address_from || '', toAddress: row?.address_to || '', directions: items, routeSummary: summary };
-            localStorage.setItem(storageKey(inc), JSON.stringify(payload));
-          } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-          setFromSuggestions([]);
-          setToSuggestions([]);
-        }
-      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-    })();
+        if (stationError) throw stationError;
+        if (!active || fromAddressEdited.current) return;
+        const station = stations?.[0];
+        if (!station) throw new Error('Responding station not found');
+        const street = station.fire_station_street_name ? [station.fire_station_building_number, station.fire_station_street_name].filter(Boolean).join(' ') : '';
+        const address = [street || station.fire_station_name, station.fire_station_suburb, station.fire_station_city].filter(Boolean).join(', ');
+        if (!address) throw new Error('Responding station has no location');
+        setFromAddress(address);
+        setOriginNotice(street ? `Origin defaults to the first responding station: ${station.fire_station_name}.` : `No street address is registered for ${station.fire_station_name}. Verify the station location before finding a route.`);
+      } catch (error) {
+        console.error('Failed to load route origin:', error);
+        if (active && !fromAddressEdited.current) setOriginNotice('Unable to load the responding station location. Enter the origin address manually.');
+      }
+    };
+    void loadOrigin();
+    return () => { active = false; };
   }, [incidentNumber]);
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -475,6 +454,8 @@ export const IncidentRouteFinder: React.FC = () => {
   const loadSavedRoute = (row: any) => {
     const items = Array.isArray(row?.directions) ? row.directions : [];
     const summary = { distance: row?.route_distance || '', duration: row?.route_duration || '' };
+    fromAddressEdited.current = true;
+    setOriginNotice('');
     setFromAddress(row?.address_from || '');
     setToAddress(row?.address_to || '');
     setDirections(items);
@@ -645,41 +626,41 @@ export const IncidentRouteFinder: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <TopControlsRow>
-            <ActionButton type="button" onClick={handleFindRoute}>Find Quickest Route</ActionButton>
-          </TopControlsRow>
-          <FormRow>
-            <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>
-              <Label htmlFor="fromAddress">Address From</Label>
-              <Input id="fromAddress" name="fromAddress" type="text" placeholder="e.g., Fire Station HQ" value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} onFocus={() => setFromFocused(true)} onBlur={() => { setFromFocused(false); setTimeout(() => setFromSuggestions([]), 150); }} />
+          <FormPanel>
+            <RouteLayout>
+              <div aria-label="Route fields">
+                <FormSectionTitle>Route Details</FormSectionTitle>
+            <FormField style={{ position: 'relative' }}>
+              <FormLabel htmlFor="fromAddress">Address From</FormLabel>
+              <FormInput id="fromAddress" name="fromAddress" type="text" placeholder="e.g., Fire Station HQ" value={fromAddress} onChange={(e) => { fromAddressEdited.current = true; setOriginNotice(''); setFromAddress(e.target.value); }} onFocus={() => setFromFocused(true)} onBlur={() => { setFromFocused(false); setTimeout(() => setFromSuggestions([]), 150); }} aria-describedby={originNotice ? 'origin-notice' : undefined} />
+              {originNotice && <div id="origin-notice" role="status">{originNotice}</div>}
               {fromSuggestions.length > 0 && (
                 <SuggestionList>
                   {fromSuggestions.map((s, idx) => (
-                    <SuggestionItem key={`${s.label}-${idx}`} type="button" onMouseDown={() => selectFromSuggestion(s.label)}>
+                    <SuggestionItem className="secondary-action" key={`${s.label}-${idx}`} type="button" onMouseDown={() => selectFromSuggestion(s.label)}>
                       {s.label}
                     </SuggestionItem>
                   ))}
                 </SuggestionList>
               )}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>
-              <Label htmlFor="toAddress">Address To</Label>
-              <Input id="toAddress" name="toAddress" type="text" placeholder="e.g., Incident Location" value={toAddress} onChange={(e) => setToAddress(e.target.value)} onFocus={() => setToFocused(true)} onBlur={() => { setToFocused(false); setTimeout(() => setToSuggestions([]), 150); }} />
+            </FormField>
+            <FormField style={{ position: 'relative' }}>
+              <FormLabel htmlFor="toAddress">Address To</FormLabel>
+              <FormInput id="toAddress" name="toAddress" type="text" placeholder="e.g., Incident Location" value={toAddress} onChange={(e) => setToAddress(e.target.value)} onFocus={() => setToFocused(true)} onBlur={() => { setToFocused(false); setTimeout(() => setToSuggestions([]), 150); }} />
               {toSuggestions.length > 0 && (
                 <SuggestionList>
                   {toSuggestions.map((s, idx) => (
-                    <SuggestionItem key={`${s.label}-${idx}`} type="button" onMouseDown={() => selectToSuggestion(s.label)}>
+                    <SuggestionItem className="secondary-action" key={`${s.label}-${idx}`} type="button" onMouseDown={() => selectToSuggestion(s.label)}>
                       {s.label}
                     </SuggestionItem>
                   ))}
                 </SuggestionList>
               )}
-            </div>
-          </FormRow>
-          <TwoColumnRow>
-            <div>
-              <DirectionsContainer>
-                <DirectionsTitle>Turn-by-Turn Directions</DirectionsTitle>
+            </FormField>
+            <FormButton type="button" onClick={handleFindRoute}>Find Quickest Route</FormButton>
+              </div>
+              <section aria-labelledby="route-directions-title">
+                <FormSectionTitle as="h3" id="route-directions-title">Turn-by-Turn Directions</FormSectionTitle>
                 {dirLoading && <div>Loading directions...</div>}
                 {dirError && <div style={{ color: '#dc3545' }}>{dirError}</div>}
                 {!dirLoading && !dirError && directions.length === 0 && <div>No directions to display</div>}
@@ -699,11 +680,10 @@ export const IncidentRouteFinder: React.FC = () => {
                     </DirectionsList>
                   </>
                 )}
-              </DirectionsContainer>
-            </div>
-            <div>
+              </section>
+            </RouteLayout>
               <SavedRoutesContainer>
-                <SavedRoutesTitle>Saved Routes for This Incident</SavedRoutesTitle>
+                <FormSectionTitle>Saved Routes for This Incident</FormSectionTitle>
                 {savedRoutesLoading && <div>Loading saved routes...</div>}
                 {savedRoutesError && <div style={{ color: '#dc3545' }}>{savedRoutesError}</div>}
                 {!savedRoutesLoading && !savedRoutesError && savedRoutes.length === 0 && <div>No saved routes</div>}
@@ -721,11 +701,11 @@ export const IncidentRouteFinder: React.FC = () => {
                           </div>
                         </div>
                         <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                          <SecondaryButton type="button" onClick={() => loadSavedRoute(r)}>Load</SecondaryButton>
-                          <SecondaryButton type="button" disabled={updatingRouteId === String(r.id)} onClick={() => toggleFavorite(r)}>
+                          <SecondaryButton className="secondary-action" type="button" onClick={() => loadSavedRoute(r)}>Load</SecondaryButton>
+                          <SecondaryButton className="secondary-action" type="button" disabled={updatingRouteId === String(r.id)} onClick={() => toggleFavorite(r)}>
                             {isFavorite(r) ? 'Unfavorite' : 'Favorite'}
                           </SecondaryButton>
-                          <SecondaryButton type="button" disabled={deletingRouteId === String(r.id)} onClick={() => deleteRoute(r)}>
+                          <SecondaryButton className="secondary-action" type="button" disabled={deletingRouteId === String(r.id)} onClick={() => deleteRoute(r)}>
                             Delete
                           </SecondaryButton>
                         </div>
@@ -734,11 +714,10 @@ export const IncidentRouteFinder: React.FC = () => {
                   </SavedRoutesList>
                 )}
               </SavedRoutesContainer>
-              <div style={{ marginTop: '12px' }}>
-                <ActionButton disabled={saving} onClick={handleSaveAndContinue}>Save & Continue to Weather Information</ActionButton>
-              </div>
-            </div>
-          </TwoColumnRow>
+            <FormActions>
+              <FormButton type="button" disabled={saving} onClick={handleSaveAndContinue}>Save & Continue to Weather Information</FormButton>
+            </FormActions>
+          </FormPanel>
         </div>
       </Section>
       <ModalOverlay $open={saveModalOpen}>

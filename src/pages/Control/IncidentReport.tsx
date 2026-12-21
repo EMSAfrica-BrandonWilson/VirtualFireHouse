@@ -915,7 +915,7 @@ export const IncidentReport: React.FC = () => {
 
       autoTable(doc, {
         startY: currentY + 12,
-        head: [['Temperature', 'Fire Risk', 'Air Quality', 'Pollutants']],
+        head: [['Temperature', 'Fire Risk', weatherInfo?.weather_jsonb?.aqi_standard === 'US AQI' ? 'Air Quality (US AQI)' : 'Air Quality', 'Pollutants']],
         body: weatherRows,
         styles: tableConfig.styles,
         headStyles: tableConfig.headStyles,
@@ -931,6 +931,33 @@ export const IncidentReport: React.FC = () => {
         didDrawPage: tableConfig.didDrawPage
       });
 
+      const weatherDetails = weatherInfo?.weather_jsonb;
+      if (weatherDetails && (weatherDetails.humidity_percent || weatherDetails.wind_speed_kmh || weatherDetails.wind_direction_degrees || weatherDetails.wind_gusts_kmh || weatherDetails.precipitation_mm || weatherDetails.location?.name)) {
+        const detailRows = [
+          ['Approximate location', getVal(weatherDetails.location?.name)],
+          ['Weather model time (UTC)', getVal(weatherDetails.weather_time_utc)],
+          ['Air quality model time (UTC)', getVal(weatherDetails.air_quality_time_utc)],
+          ['Relative humidity', weatherDetails.humidity_percent !== '' && weatherDetails.humidity_percent != null ? `${weatherDetails.humidity_percent}%` : ''],
+          ['Wind speed', weatherDetails.wind_speed_kmh !== '' && weatherDetails.wind_speed_kmh != null ? `${weatherDetails.wind_speed_kmh} km/h` : ''],
+          ['Wind direction (from)', weatherDetails.wind_direction_degrees !== '' && weatherDetails.wind_direction_degrees != null ? `${weatherDetails.wind_direction_degrees}°` : ''],
+          ['Wind gusts', weatherDetails.wind_gusts_kmh !== '' && weatherDetails.wind_gusts_kmh != null ? `${weatherDetails.wind_gusts_kmh} km/h` : ''],
+          ['Precipitation (model interval)', weatherDetails.precipitation_mm !== '' && weatherDetails.precipitation_mm != null ? `${weatherDetails.precipitation_mm} mm` : ''],
+          ['Model interval', weatherDetails.weather_interval_seconds ? `${weatherDetails.weather_interval_seconds / 60} minutes` : ''],
+          ['Source', getVal(weatherDetails.source)],
+          ['Manually edited fields', Array.isArray(weatherDetails.edited_fields) ? weatherDetails.edited_fields.join(', ') : '']
+        ].filter(([, value]) => value);
+        autoTable(doc, {
+          startY: (doc as any).lastAutoTable.finalY + 4,
+          head: [['Additional weather information', 'Value']],
+          body: detailRows,
+          styles: tableConfig.styles,
+          headStyles: tableConfig.headStyles,
+          alternateRowStyles: tableConfig.alternateRowStyles,
+          margin: tableConfig.margin,
+          tableWidth: tableConfig.tableWidth,
+          didDrawPage: tableConfig.didDrawPage
+        });
+      }
       currentY = (doc as any).lastAutoTable.finalY + 20;
 
       // --- 2. Multi-Media Files ---

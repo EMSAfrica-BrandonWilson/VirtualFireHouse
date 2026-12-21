@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
+import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -84,110 +85,22 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const Label = styled.label`
-  font-weight: bold;
-  font-size: 12px;
-  margin-bottom: 5px;
-  color: #444;
+const Label = styled(FormLabel)`
   &.required::after { content: ' *'; color: #dc3545; }
 `;
 
-const FormGroup = styled.div`
-  margin-bottom: 15px;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-`;
-
-
-
-const Input = styled.input`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
-
-const Select = styled.select`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  background-color: white;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
-
-const SelectNarrow = styled(Select)`
-  width: 100%;
-`;
-
-
-
-
-
-const ButtonRow = styled.div`
-  display: flex;
-  gap: 12px;
-  justify-content: flex-start;
-  margin-top: 16px;
-`;
-
-const PrimaryButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #dc3545;
-  color: white;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #c82333; }
-  &:active { transform: translateY(1px); }
-`;
-
-const CancelButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #6c757d;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #5a6268; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
-`;
-
-const DispatchButton = styled.button`
-  padding: 10px 18px;
-  border: none;
-  border-radius: 6px;
-  font-weight: bold;
-  cursor: pointer;
-  font-size: 14px;
-  background-color: #FF9900;
-  color: white;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  &:hover { background-color: #FFB533; }
-  &:active { transform: translateY(1px); }
-  &:disabled { opacity: 0.6; cursor: not-allowed; }
+const DispatchLayout = styled(FormGrid)`
+  input, select { box-sizing: border-box; }
 `;
 
 export const IncidentCallDispatching: React.FC = () => {
   const navigate = useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('incident-call-dispatching', '/images/ControlRoom.png');
   const [isActive, setIsActive] = useState(false);
+  const [activationError, setActivationError] = useState('');
   const [dispatcherOptions, setDispatcherOptions] = useState<{ staff_id: string; full_name: string }[]>([]);
   const [stationOptions, setStationOptions] = useState<{ id: string; name: string }[]>([]);
   const [vehicleOptions, setVehicleOptions] = useState<{ value: string; label: string; stationName: string }[]>([]);
-  const focusRef = useRef<HTMLInputElement | null>(null);
   const [dispatched, setDispatched] = useState<Array<{ id: string; name: string; time: string }>>([]);
 
   const [form, setForm] = useState(() => {
@@ -356,67 +269,79 @@ export const IncidentCallDispatching: React.FC = () => {
   const storageKey = (inc: string) => `vfh_dispatched_stations:${inc}`;
   const storageFormKey = (inc: string) => `vfh_dispatching_form:${inc}`;
 
-  const reloadDispatchedFromDB = async (inc: string) => {
-    const { data } = await supabase
-      .from('03_ecc_03_02_Incident_Call_Dispatching')
-      .select('dispatch_date, dispatch_time, dispatcher_name, dispatched_stations')
-      .eq('incident_number', inc)
-      .limit(1);
-    const row = Array.isArray(data) && data.length > 0 ? data[0] : null;
-    if (row) {
-      const listRaw = Array.isArray(row.dispatched_stations) ? row.dispatched_stations : [];
-      const list = listRaw.map((x: any) => ({
-        id: String((x.station_id ?? x.id ?? '')),
-        name: String((x.station_name ?? x.name ?? x.fire_station_name ?? '')),
-        time: String((x.dispatched_time ?? x.time ?? x.dispatchedTime ?? '')),
-        vehicle: String((x.vehicle_call_sign ?? x.call_sign ?? x.vehicle ?? ''))
-      })).filter(d => d.id);
-      setDispatched(list);
-      setForm(prev => ({
-        ...prev,
-        dispatchDate: String(row.dispatch_date || prev.dispatchDate || ''),
-        dispatchTime: String(row.dispatch_time || prev.dispatchTime || ''),
-        dispatcher: String(row.dispatcher_name || prev.dispatcher || '')
-      }));
-    }
-  };
-
   useEffect(() => {
-    const carried = localStorage.getItem('vfh_current_incident_number');
-    const inc = form.incidentNumber || carried || '';
-    if (inc) {
+    const inc = form.incidentNumber;
+    if (!inc) return;
+    let active = true;
+    setIsActive(false);
+    setActivationError('');
+
+    const activate = async () => {
       try {
+        const { data, error } = await supabase
+          .from('03_ecc_03_01_Incident_Call_Taking')
+          .select('incident_number')
+          .eq('incident_number', inc)
+          .limit(1);
+        if (error) throw error;
+        if (!Array.isArray(data)) throw new Error('Invalid call-taking response');
+        if (!data.length) {
+          if (active) setActivationError('Complete and dispatch the incident from call taking before entering dispatch details.');
+          return;
+        }
         const saved = localStorage.getItem(storageKey(inc));
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) setDispatched(parsed);
-        }
-      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-      try {
         const savedForm = localStorage.getItem(storageFormKey(inc));
-        if (savedForm) {
-          const parsedForm = JSON.parse(savedForm);
-          if (parsedForm && typeof parsedForm === 'object') {
-            setForm(prev => ({ ...prev, ...parsedForm }));
-          }
+        const parsed = saved ? JSON.parse(saved) : [];
+        const parsedForm = savedForm ? JSON.parse(savedForm) : {};
+        if (!Array.isArray(parsed) || !parsedForm || typeof parsedForm !== 'object' || Array.isArray(parsedForm)) {
+          throw new Error('The saved dispatch draft is invalid.');
         }
-      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-      reloadDispatchedFromDB(inc);
-    }
+        const { data: dispatchRows, error: dispatchError } = await supabase
+          .from('03_ecc_03_02_Incident_Call_Dispatching')
+          .select('dispatch_date, dispatch_time, dispatcher_name, dispatched_stations')
+          .eq('incident_number', inc)
+          .limit(1);
+        if (dispatchError) throw dispatchError;
+        if (!Array.isArray(dispatchRows)) throw new Error('Invalid dispatch response');
+        if (!active) return;
+        const row = dispatchRows[0];
+        const list = row && Array.isArray(row.dispatched_stations) ? row.dispatched_stations.map((x: any) => ({
+          id: String(x.station_id ?? x.id ?? ''),
+          name: String(x.station_name ?? x.name ?? x.fire_station_name ?? ''),
+          time: String(x.dispatched_time ?? x.time ?? x.dispatchedTime ?? ''),
+          vehicle: String(x.vehicle_call_sign ?? x.call_sign ?? x.vehicle ?? '')
+        })).filter((item: { id: string }) => item.id) : parsed;
+        setDispatched(list);
+        setForm(prev => ({
+          ...prev,
+          ...parsedForm,
+          incidentNumber: inc,
+          dispatchDate: String(row?.dispatch_date || parsedForm.dispatchDate || getDateStr()),
+          dispatchTime: String(row?.dispatch_time || parsedForm.dispatchTime || getTimeStr()),
+          dispatcher: String(row?.dispatcher_name || parsedForm.dispatcher || prev.dispatcher)
+        }));
+        setIsActive(true);
+      } catch (error) {
+        console.error('Failed to activate incident dispatch:', error);
+        if (active) setActivationError('Unable to load dispatch details. Please reload the page and try again.');
+      }
+    };
+    void activate();
+    return () => { active = false; };
   }, [form.incidentNumber]);
 
   useEffect(() => {
-    const inc = form.incidentNumber || localStorage.getItem('vfh_current_incident_number') || '';
-    if (inc) {
+    const inc = form.incidentNumber;
+    if (inc && isActive) {
       try {
         localStorage.setItem(storageKey(inc), JSON.stringify(dispatched));
       } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
-  }, [dispatched, form.incidentNumber]);
+  }, [dispatched, form.incidentNumber, isActive]);
 
   useEffect(() => {
-    const inc = form.incidentNumber || localStorage.getItem('vfh_current_incident_number') || '';
-    if (inc) {
+    const inc = form.incidentNumber;
+    if (inc && isActive) {
       const snapshot = {
         shiftOnDuty: form.shiftOnDuty,
         dispatcher: form.dispatcher,
@@ -424,6 +349,7 @@ export const IncidentCallDispatching: React.FC = () => {
         dispatchTime: form.dispatchTime,
         assignedStation: form.assignedStation,
         assignedVehicle: form.assignedVehicle,
+        selectedVehicleCallSign: form.selectedVehicleCallSign,
         assignedStation2: form.assignedStation2,
         assignedVehicle2: form.assignedVehicle2,
         assignedStation3: form.assignedStation3,
@@ -446,7 +372,7 @@ export const IncidentCallDispatching: React.FC = () => {
         localStorage.setItem(storageFormKey(inc), JSON.stringify(snapshot));
       } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
-  }, [form, form.incidentNumber]);
+  }, [form, isActive]);
 
   const getDateStr = () => {
     const d = new Date();
@@ -464,24 +390,6 @@ export const IncidentCallDispatching: React.FC = () => {
   };
 
   
-
-  
-
-  // Removed vehicle uniqueness helper as vehicles are not selected here
-
-  const onInitiate = () => {
-    const dateStr = getDateStr();
-    const timeStr = getTimeStr();
-    const carried = localStorage.getItem('vfh_current_incident_number') || '';
-    setForm(prev => ({
-      ...prev,
-      dispatchDate: dateStr,
-      dispatchTime: timeStr,
-      incidentNumber: prev.incidentNumber || carried
-    }));
-    setIsActive(true);
-    setTimeout(() => focusRef.current?.focus(), 0);
-  };
 
   
 
@@ -518,7 +426,6 @@ export const IncidentCallDispatching: React.FC = () => {
           };
           localStorage.setItem(storageFormKey(inc), JSON.stringify(snapshot));
         } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-        await reloadDispatchedFromDB(inc);
       }
       alert('Dispatching saved');
       navigate('/control/emergency-incident-logging/resources');
@@ -539,7 +446,7 @@ export const IncidentCallDispatching: React.FC = () => {
               <Divider aria-hidden="true" />
               
               <Paragraph>
-                Coordinate and record dispatch actions for emergency incidents, including resource assignment, timing, and category classification. Initiate a dispatch to activate the input fields and capture operational details.
+                Coordinate and record dispatch actions for emergency incidents, including resource assignment, timing, and category classification. Dispatch fields activate when an incident is dispatched from call taking.
               </Paragraph>
               
 
@@ -554,73 +461,59 @@ export const IncidentCallDispatching: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px' }}>
-            <PrimaryButton onClick={onInitiate}>Initiate Dispatch</PrimaryButton>
-          </div>
+          <FormPanel>
+            {activationError && <p role="alert" style={{ color: '#dc3545' }}>{activationError}</p>}
+            {!form.incidentNumber && <p>Select and dispatch an incident from call taking to activate this form.</p>}
 
-          <div style={{ marginTop: '12px' }}>
-            <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <div style={{ flex: '0 0 260px' }}>
-                <FormGroup>
-                  <Label htmlFor="assignedStation" className="required">Responding Fire Stations</Label>
-                  <SelectNarrow id="assignedStation" name="assignedStation" value={form.assignedStation} onChange={handleChange} disabled={!isActive} required>
-                    <option value="">Select a fire station...</option>
-                    {stationOptions.map(st => (
-                      <option key={st.id} value={st.id}>{st.name}</option>
-                    ))}
-                  </SelectNarrow>
-                </FormGroup>
-              </div>
-              <div style={{ flex: '0 0 240px' }}>
-                <FormGroup>
-                  <Label htmlFor="selectedVehicleCallSign" className="required">Dispatched Vehicle</Label>
-                  <Select id="selectedVehicleCallSign" name="selectedVehicleCallSign" value={form.selectedVehicleCallSign} onChange={handleChange} disabled={!isActive} required>
-                    <option value="">Select a vehicle...</option>
-                    {(() => {
-                      const selectedStation = stationOptions.find(s => s.id === form.assignedStation)?.name || '';
-                      const norm = (s: string) => s.toString().trim().toLowerCase();
-                      return vehicleOptions
-                        .filter(v => !selectedStation || norm(v.stationName) === norm(selectedStation))
-                        .map(v => (
-                          <option key={v.value} value={v.value}>{v.label}</option>
-                        ));
-                    })()}
-                  </Select>
-                </FormGroup>
-              </div>
-              <div style={{ flex: '0 0 120px' }}>
-                <FormGroup>
-                  <Label htmlFor="assignedVehicle">Dispatched Time</Label>
-                  <Input id="assignedVehicle" name="assignedVehicle" value={form.assignedVehicle} onChange={handleChange} disabled={!isActive} readOnly placeholder="hh:mm" />
-                </FormGroup>
-              </div>
-              <div style={{ flex: '0 0 135px' }}>
-                <FormGroup>
-                  <Label>&nbsp;</Label>
-                  <DispatchButton style={{ width: '100%' }} type="button" onClick={addDispatch} disabled={!isActive || !form.assignedStation || !form.assignedVehicle || !form.selectedVehicleCallSign}>Add Dispatch</DispatchButton>
-                </FormGroup>
-              </div>
-              <div style={{ marginLeft: 'auto', flex: '0 0 320px' }}>
-                <FormGroup>
-                  <Label htmlFor="dispatcher" className="required">Dispatcher</Label>
-                  <Select id="dispatcher" name="dispatcher" value={form.dispatcher} onChange={handleChange} required disabled={!isActive}>
-                    <option value="">Select Dispatcher...</option>
-                    {dispatcherOptions.map(opt => (
-                      <option key={opt.staff_id} value={opt.full_name}>{opt.full_name}</option>
-                    ))}
-                  </Select>
-                </FormGroup>
-              </div>
+          <DispatchLayout>
+            <div aria-label="Dispatch fields">
+              <FormSectionTitle>Dispatch Details</FormSectionTitle>
+              <FormField>
+                <Label htmlFor="dispatcher" className="required">Dispatcher</Label>
+                <FormSelect id="dispatcher" name="dispatcher" value={form.dispatcher} onChange={handleChange} required disabled={!isActive}>
+                  <option value="">Select Dispatcher...</option>
+                  {dispatcherOptions.map(opt => (
+                    <option key={opt.staff_id} value={opt.full_name}>{opt.full_name}</option>
+                  ))}
+                </FormSelect>
+              </FormField>
+              <FormField>
+                <Label htmlFor="assignedStation" className="required">Responding Fire Stations</Label>
+                <FormSelect id="assignedStation" name="assignedStation" value={form.assignedStation} onChange={handleChange} disabled={!isActive} required>
+                  <option value="">Select a fire station...</option>
+                  {stationOptions.map(st => (
+                    <option key={st.id} value={st.id}>{st.name}</option>
+                  ))}
+                </FormSelect>
+              </FormField>
+              <FormField>
+                <Label htmlFor="selectedVehicleCallSign" className="required">Dispatched Vehicle</Label>
+                <FormSelect id="selectedVehicleCallSign" name="selectedVehicleCallSign" value={form.selectedVehicleCallSign} onChange={handleChange} disabled={!isActive} required>
+                  <option value="">Select a vehicle...</option>
+                  {(() => {
+                    const selectedStation = stationOptions.find(s => s.id === form.assignedStation)?.name || '';
+                    const norm = (s: string) => s.toString().trim().toLowerCase();
+                    return vehicleOptions
+                      .filter(v => !selectedStation || norm(v.stationName) === norm(selectedStation))
+                      .map(v => (
+                        <option key={v.value} value={v.value}>{v.label}</option>
+                      ));
+                  })()}
+                </FormSelect>
+              </FormField>
+              <FormField>
+                <Label htmlFor="assignedVehicle" style={{ whiteSpace: 'nowrap' }}>Dispatched Time</Label>
+                <FormInput id="assignedVehicle" name="assignedVehicle" value={form.assignedVehicle} onChange={handleChange} disabled={!isActive} readOnly placeholder="hh:mm" />
+              </FormField>
+              <FormButton type="button" onClick={addDispatch} disabled={!isActive || !form.assignedStation || !form.assignedVehicle || !form.selectedVehicleCallSign}>Add Dispatch</FormButton>
             </div>
-          </div>
 
-        <div style={{ marginTop: '16px' }}>
-          <Section>
-            <h3 style={{ color: '#1177BB', margin: '0 0 10px' }}>Dispatched Stations</h3>
+            <Section aria-labelledby="dispatched-stations-title">
+              <FormSectionTitle as="h3" id="dispatched-stations-title">Dispatched Stations</FormSectionTitle>
               {dispatched.length === 0 ? (
                 <p style={{ color: '#666' }}>No stations dispatched yet.</p>
               ) : (
-                <ul style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px', padding: 0, margin: 0 }}>
+                <ul style={{ display: 'grid', gap: '12px', padding: 0, margin: 0 }}>
                   {dispatched.map(d => (
                     <li
                       key={d.id}
@@ -634,7 +527,7 @@ export const IncidentCallDispatching: React.FC = () => {
                         gap: '12px'
                       }}
                     >
-                      <CancelButton type="button" onClick={() => removeDispatch(d.id)} disabled={!isActive}>Remove</CancelButton>
+                      <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeDispatch(d.id)} disabled={!isActive}>Remove</FormButton>
                       <div>
                         <div style={{ fontWeight: 600 }}>{d.name}</div>
                         <div style={{ color: '#555' }}>
@@ -647,16 +540,14 @@ export const IncidentCallDispatching: React.FC = () => {
                   ))}
                 </ul>
               )}
-
             </Section>
-          </div>
-          
+          </DispatchLayout>
+          <FormActions>
+            <FormButton type="button" onClick={onDispatch} disabled={!isActive || dispatched.length === 0}>Proceed to Responding Resources</FormButton>
+          </FormActions>
+          </FormPanel>
         </div>
       </Section>
-
-      <ButtonRow>
-        <DispatchButton onClick={onDispatch} disabled={!isActive || dispatched.length === 0}>Proceed to Responding Resources</DispatchButton>
-      </ButtonRow>
     </MainContent>
   );
 };

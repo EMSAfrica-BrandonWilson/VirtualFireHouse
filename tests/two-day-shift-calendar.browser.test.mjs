@@ -53,7 +53,7 @@ test('displays the selectable six-day calendar with the correct crews and times'
     await server.listen();
     const address = server.httpServer.address();
     const { stdout } = await exec(browser, [
-      '--headless', '--disable-gpu', '--no-sandbox', '--no-first-run', '--disable-extensions',
+      '--headless', '--disable-gpu', '--no-sandbox', '--no-first-run', '--disable-extensions', '--window-size=1600,900',
       `--user-data-dir=${join(workspace, 'browser')}`, '--virtual-time-budget=20000', '--dump-dom',
       `http://127.0.0.1:${address.port}/__six-day-test`
     ], { timeout: 70000, maxBuffer: 2 * 1024 * 1024 });
