@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase';
 import { DirectorImageContainer, AdvertiseImageContainer } from '../DevExpressStyles';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { formatDateTime } from '../../lib/utils';
-import { buildIncidentGroups, type EdobIncidentEntry, type IncidentNumberRecord, type IncidentSummary, type IncidentTypeClassification } from '../../lib/incidentQueue';
+import { buildIncidentGroups, type EdobIncidentEntry, type IncidentCancellationRecord, type IncidentNumberRecord, type IncidentSummary, type IncidentTypeClassification } from '../../lib/incidentQueue';
 
 interface SectionHead {
   id: number;
@@ -176,8 +176,8 @@ export const EnhancedRightPane: React.FC = () => {
           .order('created_at', { ascending: false }).order('id', { ascending: false }).range(start, end)),
         loadAllRows<IncidentNumberRecord>('completed records', (start, end) => supabase
           .from('03_ecc_03_13_Record_Lock_Status').select('incident_number').order('id').range(start, end)),
-        loadAllRows<IncidentNumberRecord>('cancellations', (start, end) => supabase
-          .from('03_ecc_03_05_Incident_Cancellations').select('incident_number').order('id').range(start, end))
+        loadAllRows<IncidentCancellationRecord>('cancellations', (start, end) => supabase
+          .from('03_ecc_03_05_Incident_Cancellations').select('incident_number, cancel_reason').order('id').range(start, end))
       ]);
 
       const groups = buildIncidentGroups(entries, types, calls, completions, cancellations);

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -104,14 +105,6 @@ const FormGroupWide = styled(FormGroup)`
 
 
 
-const Input = styled.input`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
 
 const Select = styled.select`
   width: 100%;
@@ -392,7 +385,9 @@ export const RespondingResources: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="resources-title">Responding Resources</Title>
+              <IncidentTitleRow incidentNumber={form.incidentNumber}>
+                <Title id="resources-title">Responding Resources</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               
               <Paragraph>
@@ -413,7 +408,6 @@ export const RespondingResources: React.FC = () => {
           </FlexRow>
           <div style={{ marginTop: '12px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px' }}>
             <PrimaryButton onClick={onInitiate}>Initiate Resources</PrimaryButton>
-            <Input type="text" value={form.incidentNumber} readOnly placeholder="yyyy-mm-dd hh:mm 00001" style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }} />
           </div>
 
           <div style={{ marginTop: '12px' }}>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -626,7 +627,9 @@ export const IncidentRouteFinder: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="route-finder-title">Incident Route Finder</Title>
+              <IncidentTitleRow incidentNumber={incidentNumber}>
+                <Title id="route-finder-title">Incident Route Finder</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               <Paragraph>
                 Enter the origin and destination to generate turn‑by‑turn directions for the active incident. While typing, address suggestions help you pick accurate locations; once a route is found, the directions are kept on the page and can be saved to the incident record. Use the Saved Routes panel to load previous routes, mark favorites, or delete entries. The latest route auto‑restores when you return to this page, and saving is validated to prevent duplicate entries.
@@ -644,7 +647,6 @@ export const IncidentRouteFinder: React.FC = () => {
           </FlexRow>
           <TopControlsRow>
             <ActionButton type="button" onClick={handleFindRoute}>Find Quickest Route</ActionButton>
-            <Input type="text" value={incidentNumber} readOnly placeholder="yyyy-mm-dd hh:mm 00001" style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }} />
           </TopControlsRow>
           <FormRow>
             <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>

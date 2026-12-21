@@ -8,6 +8,7 @@ test('clears only the selected incident drafts and active call-taking context', 
   const entries = new Map([
     ['vfh_call_taking_form', 'draft'],
     ['vfh_current_incident_number', incident],
+    [`vfh_call_taking_form:${incident}`, 'delayed draft'],
     [`vfh_dispatching_form:${incident}`, 'draft'],
     [`vfh_damage_loss:${incident}`, 'draft'],
     [`vfh_route_directions_${incident}`, 'draft'],

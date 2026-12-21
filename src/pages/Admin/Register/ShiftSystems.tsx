@@ -9,6 +9,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { setupVFHStandardPDF } from '../../../utils/pdfReportHelper';
+import { TWO_DAY_TWO_NIGHT_48_OFF, shiftTimes, twoDayTwoNightAssignments } from './twoDayTwoNightSchedule';
 
 // Compute accessible text color (black/white) based on background color
 const getContrastColor = (bg: string): string => {
@@ -325,8 +326,8 @@ const DayHeader = styled.div`
   padding: 8px;
   position: relative;
   opacity: ${props => props.$isCurrentMonth ? 1 : 0.4};
-  border: ${props => props.$isToday ? '2px solid #FF9900' : (props.$isHoliday ? '2px solid #c33' : 'none')};
-  
+  border: ${props => props.$isToday ? '2px solid #FF9900' : (props.$isHoliday ? '2px solid #c33' : '2px solid transparent')};
+
   @media (max-width: 768px) {
     min-height: 80px;
     padding: 4px;
@@ -361,9 +362,13 @@ const DayNumber = styled.div<{ $isToday?: boolean }>`
 const ShiftBadge = styled.div<{ $color: string }>`
   background-color: ${props => props.$color};
   color: ${props => getContrastColor(props.$color)};
+  box-sizing: border-box;
+  width: 112px;
+  max-width: 100%;
   padding: 4px 6px;
   border-radius: 3px;
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 20px;
   margin-bottom: 3px;
   text-align: center;
   font-weight: 600;
@@ -432,18 +437,24 @@ const BadgeRowTop = styled.div`
   flex-wrap: wrap;
   gap: 4px;
   align-items: flex-start;
+  justify-content: center;
 `;
 
 const BadgeRowBottom = styled.div`
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 8px;
+  right: 8px;
   bottom: 6px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   align-items: flex-end;
-  justify-content: flex-start;
+  justify-content: center;
+
+  @media (max-width: 768px) {
+    left: 4px;
+    right: 4px;
+  }
 `;
 
 const LoadingMessage = styled.div`
@@ -479,7 +490,9 @@ export function ShiftSystems() {
   const navigate = useNavigate();
   const { user, userProfile } = useAuth();
   const calendarRef = useRef<HTMLDivElement>(null);
-  
+  const useDefinitionRef = useRef(false);
+  const operationalRequest = useRef(0);
+
   const [currentDate, setCurrentDate] = useState(new Date());
   const [shifts, setShifts] = useState<OperationalShift[]>([]);
   const [loading, setLoading] = useState(true);
@@ -504,6 +517,7 @@ export function ShiftSystems() {
     system_name: string;
     number_of_shifts: number;
     start_date: string;
+    start_time: string | null;
     shift_names: string[];
     rotation_order: number[];
     shift_colors: string[];
@@ -751,11 +765,7 @@ export function ShiftSystems() {
   }, []);
 
   const loadShifts = useCallback(async () => {
-    // If a shift system definition is active, avoid loading operational_shifts
-    if (useDefinition) {
-      setLoading(false);
-      return;
-    }
+    const request = ++operationalRequest.current;
     setLoading(true);
     setError('');
     
@@ -767,21 +777,17 @@ export function ShiftSystems() {
         .not('shift_start_date', 'is', null)
         .order('shift_start_date', { ascending: true });
 
+      if (request !== operationalRequest.current || useDefinitionRef.current) return;
       if (fetchError) throw fetchError;
-
-      // Avoid overriding definition-driven shifts if definition toggled on while fetching
-      if (useDefinition) {
-        setLoading(false);
-        return;
-      }
       setShifts(data || []);
     } catch (err: any) {
+      if (request !== operationalRequest.current || useDefinitionRef.current) return;
       console.error('Error loading shifts:', err);
       setError('Failed to load operational shifts. Please try again.');
     } finally {
-      setLoading(false);
+      if (request === operationalRequest.current && !useDefinitionRef.current) setLoading(false);
     }
-  }, [useDefinition]);
+  }, []);
 
   useEffect(() => {
     // Defer month-based loads until initial load completes
@@ -813,7 +819,7 @@ export function ShiftSystems() {
     try {
       const { data, error: defErr } = await supabase
         .from('02_admin_shift_system_definitions')
-        .select('system_name, number_of_shifts, start_date, shift_names, rotation_order, shift_colors, active')
+        .select('system_name, number_of_shifts, start_date, start_time, shift_names, rotation_order, shift_colors, active')
         .eq('active', true)
         .order('system_name', { ascending: true })
         .limit(1);
@@ -823,12 +829,14 @@ export function ShiftSystems() {
       const row = Array.isArray(data) && data.length > 0 ? data[0] : null;
       if (!row) {
         // No active definition found; fall back to operational_shifts
+        useDefinitionRef.current = false;
         setUseDefinition(false);
         return false;
       }
 
       const systemName = (row as any).system_name as string | null;
       const startDateStr = (row as any).start_date as string | null;
+      const startTime = (row as any).start_time as string | null;
       const rotationOrder = (row as any).rotation_order as number[] | null;
       const shiftNames = (row as any).shift_names as string[] | null;
       const shiftColors = (row as any).shift_colors as string[] | null;
@@ -836,6 +844,14 @@ export function ShiftSystems() {
 
       if (!startDateStr || !rotationOrder || !shiftNames || !shiftColors || !count || count < 1) {
         // Incomplete definition; skip using it
+        useDefinitionRef.current = false;
+        setUseDefinition(false);
+        return false;
+      }
+
+      if (systemName === TWO_DAY_TWO_NIGHT_48_OFF && (count !== 3 || new Set(rotationOrder).size !== 3 || !startTime || !shiftTimes(startTime))) {
+        setError('The two-day, two-night schedule requires three distinct shifts and a valid start time.');
+        useDefinitionRef.current = false;
         setUseDefinition(false);
         return false;
       }
@@ -855,13 +871,14 @@ export function ShiftSystems() {
           shift_start_date: iso,
           color,
           description: '',
-          start_time: undefined,
+          start_time: startTime || undefined,
           end_time: undefined,
           shift_duration: undefined,
           active: true,
         };
       });
 
+      useDefinitionRef.current = true;
       setDefinitionName(systemName);
       setShifts(synthetic);
       setUseDefinition(true);
@@ -870,6 +887,7 @@ export function ShiftSystems() {
     } catch (err: any) {
       console.error('Error loading active shift system definition:', err);
       // Fall back to operational_shifts
+      useDefinitionRef.current = false;
       setUseDefinition(false);
       return false;
     }
@@ -881,7 +899,7 @@ export function ShiftSystems() {
       setDefinitionsError('');
       const { data, error: defErr } = await supabase
         .from('02_admin_shift_system_definitions')
-        .select('system_name, number_of_shifts, start_date, shift_names, rotation_order, shift_colors, active')
+        .select('system_name, number_of_shifts, start_date, start_time, shift_names, rotation_order, shift_colors, active')
         .order('system_name', { ascending: true });
 
       if (defErr) throw defErr;
@@ -898,8 +916,16 @@ export function ShiftSystems() {
   }, []);
 
   const applyDefinitionRow = useCallback((row: ShiftSystemDefinitionRow) => {
-    const { system_name, number_of_shifts, start_date, rotation_order, shift_names, shift_colors } = row;
+    const { system_name, number_of_shifts, start_date, start_time, rotation_order, shift_names, shift_colors } = row;
     if (!start_date || !rotation_order || !shift_names || !shift_colors || !number_of_shifts || number_of_shifts < 1) {
+      useDefinitionRef.current = false;
+      setUseDefinition(false);
+      setDefinitionName(null);
+      return;
+    }
+    if (system_name === TWO_DAY_TWO_NIGHT_48_OFF && (number_of_shifts !== 3 || new Set(rotation_order).size !== 3 || !start_time || !shiftTimes(start_time))) {
+      setError('The two-day, two-night schedule requires three distinct shifts and a valid start time.');
+      useDefinitionRef.current = false;
       setUseDefinition(false);
       setDefinitionName(null);
       return;
@@ -918,13 +944,14 @@ export function ShiftSystems() {
         shift_start_date: iso,
         color,
         description: '',
-        start_time: undefined,
+        start_time: start_time || undefined,
         end_time: undefined,
         shift_duration: undefined,
         active: true,
       };
     });
 
+    useDefinitionRef.current = true;
     setDefinitionName(system_name);
     setShifts(synthetic);
     setUseDefinition(true);
@@ -940,12 +967,13 @@ export function ShiftSystems() {
         const defs = await loadAllShiftDefinitions();
 
         // Read saved default selection from localStorage
-        const key = user ? `defaultShiftSystem:${user.id}` : 'defaultShiftSystem:guest';
+        const key = user?.id ? `defaultShiftSystem:${user.id}` : 'defaultShiftSystem:guest';
         const saved = localStorage.getItem(key);
         if (saved) {
           setDefaultDefinition(saved);
           if (saved === '__operational__') {
             // Use operational shifts
+            useDefinitionRef.current = false;
             setDefinitionName(null);
             setUseDefinition(false);
             await loadShifts();
@@ -979,11 +1007,12 @@ export function ShiftSystems() {
       }
     })();
     return () => { mounted = false; };
-  }, [applyDefinitionRow, loadActiveShiftSystemDefinition, loadAllShiftDefinitions, loadShifts, user]);
+  }, [applyDefinitionRow, loadActiveShiftSystemDefinition, loadAllShiftDefinitions, loadShifts, user?.id]);
 
   const handleDefinitionChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value;
     if (value === '__operational__') {
+      useDefinitionRef.current = false;
       setDefinitionName(null);
       setUseDefinition(false);
       loadShifts();
@@ -1070,6 +1099,22 @@ export function ShiftSystems() {
     const daysDiff = isDayShift
       ? workingDaysBetweenLocal(date, patternStartDate)
       : daysBetweenLocal(date, patternStartDate);
+
+    if (useDefinition && definitionName === TWO_DAY_TWO_NIGHT_48_OFF) {
+      const times = shiftTimes(uniqueShifts[0].start_time || '');
+      if (!times || uniqueShifts.length !== 3) return [];
+      const assignments = twoDayTwoNightAssignments(daysDiff);
+      return ([['Day', assignments.day, times.day, times.night], ['Night', assignments.night, times.night, times.day]] as const).map(([label, index, start, end]) => ({
+        ...uniqueShifts[index],
+        id: index * 100 + (label === 'Day' ? 0 : 1),
+        shift_name: `${uniqueShifts[index].shift_name} - ${label}`,
+        shift_start_date: formatDateYMDLocal(date),
+        description: `12-hour ${label.toLowerCase()} shift`,
+        start_time: start,
+        end_time: end,
+        shift_duration: 12,
+      }));
+    }
 
     if (isTwoTwoNinetySix) {
       const cycle = 8;
@@ -1192,18 +1237,18 @@ export function ShiftSystems() {
                       $color={shift.color || '#1177BB'}
                       title={`${shift.shift_name}\n${shift.description || ''}\n${shift.start_time ? `Time: ${shift.start_time} - ${shift.end_time}` : ''}`}
                     >
-                      {shift.shift_name}
+                      {shift.shift_name.replace(/\s+-\s+(day|night)$/i, '')}
                     </ShiftBadge>
                   ))}
                 </BadgeRowTop>
-                <BadgeRowBottom>
+                <BadgeRowBottom data-calendar-night-row="true">
                   {nightBadges.map(shift => (
                     <ShiftBadge 
                       key={`${shift.id}-bottom`} 
                       $color={shift.color || '#1177BB'}
                       title={`${shift.shift_name}\n${shift.description || ''}\n${shift.start_time ? `Time: ${shift.start_time} - ${shift.end_time}` : ''}`}
                     >
-                      {shift.shift_name}
+                      {shift.shift_name.replace(/\s+-\s+(day|night)$/i, '')}
                     </ShiftBadge>
                   ))}
                 </BadgeRowBottom>
@@ -1294,33 +1339,52 @@ export function ShiftSystems() {
       }).length;
       const summaryText = `Monthly Shift Schedule for ${monthYear} - Total Shifts: ${totalShifts}`;
       
-      // Capture the calendar as an image using html2canvas
+      const captureWidth = 1120;
       const canvas = await html2canvas(calendarRef.current, {
-        scale: 1.3,  // Optimized for balance between quality and file size
+        scale: 1.3,
         useCORS: true,
         allowTaint: true,
         logging: false,
         backgroundColor: '#ffffff',
-        windowWidth: calendarRef.current.scrollWidth,
-        windowHeight: calendarRef.current.scrollHeight,
-        onclone: (clonedDoc) => {
-          // Ensure all styles are properly cloned
-          const clonedElement = clonedDoc.querySelector('[data-calendar-container]');
-          if (clonedElement) {
-            const el = clonedElement as HTMLElement;
-            el.style.boxShadow = 'none';
-            // Explicitly neutralize any transforms that could invert the calendar in the clone
-            el.style.transform = 'none';
-            el.style.transformOrigin = 'center center';
-            // Reset any legacy rotation properties that might still be applied
-            (el.style as any).rotate = '0deg';
-            // Also ensure descendants do not carry transforms that affect rendering
-            el.querySelectorAll('*').forEach((child) => {
-              const node = child as HTMLElement;
-              node.style.transform = 'none';
-              node.style.transformOrigin = 'center center';
+        windowWidth: Math.max(window.innerWidth, captureWidth),
+        onclone: (_clonedDoc, el: HTMLElement) => {
+          el.style.width = `${captureWidth}px`;
+          el.style.minWidth = `${captureWidth}px`;
+          el.style.maxWidth = 'none';
+          el.style.boxSizing = 'border-box';
+          el.style.boxShadow = 'none';
+          el.style.padding = '0';
+          el.querySelector('[data-calendar-heading]')?.remove();
+          const grid = el.querySelector<HTMLElement>('[data-calendar-grid]');
+          if (grid) {
+            grid.style.gridTemplateColumns = 'repeat(7, minmax(0, 1fr))';
+            grid.querySelectorAll<HTMLElement>(':scope > *').forEach((cell, index) => {
+              if (index >= 7) {
+                cell.style.minHeight = '80px';
+                cell.style.padding = '3px';
+                cell.style.boxSizing = 'border-box';
+              }
+            });
+            grid.querySelectorAll<HTMLElement>('[data-calendar-night-row]').forEach((row) => {
+              row.style.position = 'static';
             });
           }
+          const legend = el.querySelector<HTMLElement>('[data-calendar-legend]');
+          if (legend) {
+            legend.style.marginTop = '8px';
+            legend.style.padding = '8px';
+          }
+          for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+            parent.style.overflow = 'visible';
+          }
+          // Neutralize transforms that can invert the cloned calendar.
+          el.style.transform = 'none';
+          el.style.transformOrigin = 'center center';
+          el.style.rotate = '0deg';
+          el.querySelectorAll<HTMLElement>('*').forEach((node) => {
+            node.style.transform = 'none';
+            node.style.transformOrigin = 'center center';
+          });
         }
       });
       
@@ -1346,32 +1410,15 @@ export function ShiftSystems() {
         }
       });
 
-      // Calculate dimensions to fill the full width of the PDF
       const pageWidth = doc.internal.pageSize.getWidth();
       const pageHeight = doc.internal.pageSize.getHeight();
-      
-      // Use full width with small margins
-      const margin = 10; // 10mm margin on each side
-      const imgWidth = pageWidth - (margin * 2);
-      const imgHeight = (canvas.height * imgWidth) / canvas.width;
-      
-      let yPosition = vfhSetup.tableStartY;
-      const xPosition = margin; // Start at left margin
-      
-      // Check if image height exceeds available space
-      const availableHeight = pageHeight - yPosition - 10;
-      let finalWidth = imgWidth;
-      let finalHeight = imgHeight;
-      
-      // If image is too tall, scale it down but maintain full width
-      if (imgHeight > availableHeight) {
-        // Scale down proportionally to fit height while keeping full width
-        finalHeight = availableHeight;
-        // Keep full width - this will stretch the image slightly
-        finalWidth = imgWidth;
-      }
-      
-      // Add the calendar image to the PDF at full width
+      const margin = 10;
+      const yPosition = vfhSetup.tableStartY - 7;
+      const scale = Math.min((pageWidth - margin * 2) / canvas.width, (pageHeight - yPosition - margin) / canvas.height);
+      const finalWidth = canvas.width * scale;
+      const finalHeight = canvas.height * scale;
+      const xPosition = (pageWidth - finalWidth) / 2;
+
       doc.addImage(imgData, 'JPEG', xPosition, yPosition, finalWidth, finalHeight);
 
       // Generate filename and save to sessionStorage
@@ -1485,7 +1532,7 @@ export function ShiftSystems() {
         {error && <ErrorMessage>{error}</ErrorMessage>}
 
         <CalendarContainer ref={calendarRef} data-calendar-container="true">
-          <CalendarHeader>
+          <CalendarHeader data-calendar-heading="true">
             <MonthYearDisplay>{getMonthYearString()}</MonthYearDisplay>
             <NavigationButtons>
               <NavButton onClick={goToPreviousMonth}>← Previous</NavButton>
@@ -1501,7 +1548,7 @@ export function ShiftSystems() {
             <LoadingMessage>Loading shifts...</LoadingMessage>
           ) : (
             <>
-              <CalendarGrid>
+              <CalendarGrid data-calendar-grid="true">
                 <DayHeader>Sunday</DayHeader>
                 <DayHeader>Monday</DayHeader>
                 <DayHeader>Tuesday</DayHeader>
@@ -1513,7 +1560,7 @@ export function ShiftSystems() {
               </CalendarGrid>
 
               {shifts.length > 0 && (
-                <Legend>
+                <Legend data-calendar-legend="true">
                   <LegendTitle>Shift Legend</LegendTitle>
                   <LegendGrid>
                     {getUniqueShifts().map(shift => (

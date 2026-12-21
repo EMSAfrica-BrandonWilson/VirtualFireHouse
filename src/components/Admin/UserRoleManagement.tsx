@@ -436,7 +436,9 @@ const UserRoleManagement: React.FC = () => {
   const [formLoading, setFormLoading] = useState(false);
   const [pendingRoles, setPendingRoles] = useState<Record<string, AssignableRole>>({});
   const { user: currentUser } = useAuth();
-  const { allowed: isAdmin, loading: adminLoading } = useSystemAdminAccess();
+  const { allowed, loading: roleLoading, preservePending } = useSystemAdminAccess();
+  const isAdmin = allowed || preservePending;
+  const adminLoading = roleLoading && !preservePending;
 
   useEffect(() => {
     if (!adminLoading && isAdmin) {

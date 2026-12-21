@@ -3,7 +3,9 @@ import styled from 'styled-components';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
-import { clearIncidentDrafts } from '../../lib/incidentDrafts';
+import { callTakingDraftKey, clearIncidentDrafts } from '../../lib/incidentDrafts';
+import { DELAY_RESPONSE_REASON } from '../../lib/incidentCancellation';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 
 // Styled Components Definitions
 const MainContent = styled.main`
@@ -54,7 +56,7 @@ const Title = styled.h1`
   font-size: 2.2rem;
   color: #FF9900;
   font-weight: bold;
-  margin-bottom: 10px;
+  margin-bottom: 0;
 `;
 
 const Divider = styled.hr`
@@ -250,7 +252,7 @@ export const IncidentCallTaking: React.FC = () => {
   });
   const [isActiveIncident, setIsActiveIncident] = useState(false);
   const [otherActivatedLocal, setOtherActivatedLocal] = useState(false);
-  const [otherActivatedRemote, setOtherActivatedRemote] = useState(false);
+  const [cancellationStatus, setCancellationStatus] = useState<{ incidentNumber: string; pending: boolean; blocked: boolean; error?: string } | null>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState<string>('');
   const [dispatching, setDispatching] = useState(false);
@@ -361,6 +363,7 @@ export const IncidentCallTaking: React.FC = () => {
 
       localStorage.setItem('vfh_current_incident_number', formData.incidentNumber);
       localStorage.setItem('vfh_call_taking_form', JSON.stringify(formData));
+      localStorage.removeItem(callTakingDraftKey(formData.incidentNumber));
       window.dispatchEvent(new Event('vfh-incident-status-changed'));
       navigate('/control/emergency-incident-logging/dispatching');
     } catch (e: any) {
@@ -380,8 +383,22 @@ export const IncidentCallTaking: React.FC = () => {
     const selected = location.state?.selectedIncident;
     if (!selected || typeof selected.incidentNumber !== 'string' || typeof selected.incidentDate !== 'string' || typeof selected.incidentTime !== 'string') return;
 
+    let delayedDraft: typeof formData | null = null;
+    try {
+      const saved = localStorage.getItem(callTakingDraftKey(selected.incidentNumber));
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (!parsed || typeof parsed !== 'object' || parsed.incidentNumber !== selected.incidentNumber) throw new Error('Invalid saved call-taking draft');
+        delayedDraft = parsed;
+      }
+    } catch (error) {
+      console.error('Failed to restore delayed incident draft:', error);
+      alert('The saved incident draft could not be restored. The incident has not been selected.');
+      return;
+    }
+
     setFormData((previous: typeof formData) => {
-      const next = previous.incidentNumber === selected.incidentNumber ? previous : {
+      const next = previous.incidentNumber === selected.incidentNumber ? previous : delayedDraft || {
         ...previous,
         callerName: '', callerPhone: '', incidentType: '', location: '', description: '',
         priority: 'Medium', dateTime: `${selected.incidentDate}T${selected.incidentTime}`,
@@ -438,36 +455,47 @@ export const IncidentCallTaking: React.FC = () => {
   }, [formData.incidentNumber, isActiveIncident]);
   
   React.useEffect(() => {
+    const incidentNumber = formData.incidentNumber;
+    if (!incidentNumber) return;
+    let active = true;
+    setCancellationStatus(null);
+
     const checkRemote = async () => {
-      const inc = formData.incidentNumber || localStorage.getItem('vfh_current_incident_number') || '';
-      if (!inc) { setOtherActivatedRemote(false); return; }
       try {
-        const { data: d1 } = await supabase
-          .from('03_ecc_03_02_Incident_Call_Dispatching')
-          .select('incident_number')
-          .eq('incident_number', inc)
-          .limit(1);
-        const { data: d2 } = await supabase
-          .from('03_ecc_03_03_Responding_Resources')
-          .select('incident_number')
-          .eq('incident_number', inc)
-          .limit(1);
-        const { data: d3 } = await supabase
-          .from('03_ecc_03_04_Incident_Narrative')
-          .select('incident_number')
-          .eq('incident_number', inc)
-          .limit(1);
-        const hasAny = (Array.isArray(d1) && d1.length > 0) || (Array.isArray(d2) && d2.length > 0) || (Array.isArray(d3) && d3.length > 0);
-        setOtherActivatedRemote(hasAny);
-      } catch {
-        setOtherActivatedRemote(false);
+        const tables = [
+          '03_ecc_03_01_Incident_Call_Taking',
+          '03_ecc_03_02_Incident_Call_Dispatching',
+          '03_ecc_03_03_Responding_Resources',
+          '03_ecc_03_04_Incident_Narrative',
+          '03_ecc_03_05_Incident_Cancellations'
+        ];
+        const results = await Promise.all(tables.map(table => {
+          let query = supabase.from(table).select('incident_number').eq('incident_number', incidentNumber);
+          if (table === '03_ecc_03_05_Incident_Cancellations') query = query.neq('cancel_reason', DELAY_RESPONSE_REASON);
+          return query.limit(1);
+        }));
+        const failure = results.find(result => result.error);
+        if (failure?.error) throw failure.error;
+        if (results.some(result => !Array.isArray(result.data))) throw new Error('Invalid incident status response');
+        if (active) setCancellationStatus({
+          incidentNumber,
+          pending: results[0].data?.length === 0,
+          blocked: results.slice(1).some(result => (result.data?.length ?? 0) > 0)
+        });
+      } catch (error) {
+        console.error('Failed to check incident cancellation status:', error);
+        if (active) setCancellationStatus({ incidentNumber, pending: false, blocked: true, error: 'Could not verify incident status. Reload the page to try again.' });
       }
     };
-    checkRemote();
-  }, [formData.incidentNumber, isActiveIncident]);
-  
+    void checkRemote();
+    return () => { active = false; };
+  }, [formData.incidentNumber]);
+
+  const canCancelIncident = isActiveIncident && cancellationStatus?.incidentNumber === formData.incidentNumber &&
+    !cancellationStatus.blocked && (cancellationStatus.pending || !otherActivatedLocal);
+
   const openCancelModal = () => {
-    if (!isActiveIncident || otherActivatedLocal || otherActivatedRemote) return;
+    if (!canCancelIncident) return;
     setCancelReason('');
     setShowCancelModal(true);
   };
@@ -488,7 +516,24 @@ export const IncidentCallTaking: React.FC = () => {
         .from('03_ecc_03_05_Incident_Cancellations')
         .insert([payload]);
       if (error) {
-        alert(`Failed to record cancellation: ${error.message}`);
+        alert(`Failed to record incident decision: ${error.message}`);
+        return;
+      }
+      if (cancelReason === DELAY_RESPONSE_REASON) {
+        try {
+          localStorage.setItem(callTakingDraftKey(inc), JSON.stringify(formData));
+          localStorage.removeItem('vfh_call_taking_form');
+          localStorage.removeItem('vfh_current_incident_number');
+        } catch (error) {
+          console.error('Failed to deactivate delayed incident:', error);
+          setShowCancelModal(false);
+          alert('The response delay was recorded, but the incident could not be deactivated. Please try again.');
+          return;
+        }
+        cancelIncident();
+        setShowCancelModal(false);
+        window.dispatchEvent(new Event('vfh-incident-status-changed'));
+        alert('Response delay recorded. The incident remains in the dispatch list.');
         return;
       }
       cancelIncident();
@@ -528,7 +573,9 @@ export const IncidentCallTaking: React.FC = () => {
                   Cancel Incident
                 </h3>
                 <p style={{ color: '#333', marginBottom: '16px' }}>
-                  Cancel incident {formData.incidentNumber}? Confirming will clear its form drafts and remove the incident number from the status list. The cancellation and its reason will be recorded for false alarm reporting.
+                  {cancelReason === DELAY_RESPONSE_REASON
+                    ? `Delay response for incident ${formData.incidentNumber}? The form will be deactivated, and the incident and its form drafts will remain available in the dispatch list.`
+                    : `Cancel incident ${formData.incidentNumber}? Confirming will clear its form drafts and remove the incident number from the status list. Select Delay Response to keep the incident available.`}
                 </p>
                 <div role="group" aria-label="Cancellation reason" style={{ display: 'grid', gap: '8px', marginBottom: '18px' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -561,6 +608,16 @@ export const IncidentCallTaking: React.FC = () => {
                     />
                     <span>False Alarm with Good Intent</span>
                   </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <input
+                      type="radio"
+                      name="cancelReason"
+                      value={DELAY_RESPONSE_REASON}
+                      checked={cancelReason === DELAY_RESPONSE_REASON}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                    />
+                    <span>Delay Response</span>
+                  </label>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                   <button
@@ -577,7 +634,7 @@ export const IncidentCallTaking: React.FC = () => {
                     disabled={!cancelReason || cancelling}
                     style={{ padding: '10px 18px', border: 'none', borderRadius: '6px', fontWeight: 'bold', backgroundColor: '#dc3545', color: 'white', opacity: cancelReason && !cancelling ? 1 : 0.6, cursor: cancelReason && !cancelling ? 'pointer' : 'not-allowed' }}
                   >
-                    {cancelling ? 'Cancelling...' : 'Confirm Cancellation'}
+                    {cancelling ? 'Recording...' : cancelReason === DELAY_RESPONSE_REASON ? 'Confirm Delay' : 'Confirm Cancellation'}
                   </button>
                 </div>
               </div>
@@ -585,9 +642,11 @@ export const IncidentCallTaking: React.FC = () => {
           )}
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="call-taking-title">Incident Call Taking</Title>
+              <IncidentTitleRow incidentNumber={formData.incidentNumber}>
+                <Title id="call-taking-title">Incident Call Taking</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
-              
+
               <Paragraph>
                 Record initial incident call details including caller information, incident type, location and a concise description. This initiates the incident lifecycle and ensures accurate data capture for dispatch and subsequent operational tracking. Ensure the incident number is captured immediately and shown for context across call taking, dispatching, and responding resources.
               </Paragraph>
@@ -684,20 +743,6 @@ export const IncidentCallTaking: React.FC = () => {
                   <option value="Other">Other</option>
                 </Select>
               </FormGroup>
-              <FormGroup style={{ gridColumn: '-2 / -1' }} data-screenshot-exclude="true">
-                <Label htmlFor="incidentNumber">Emergency Incident Number</Label>
-                <Input
-                  type="text"
-                  id="incidentNumber"
-                  name="incidentNumber"
-                  value={formData.incidentNumber}
-                  onChange={handleInputChange}
-                  required
-                  placeholder="yyyy-mm-dd hh:mm:ss 0001"
-                  style={{ fontWeight: 'bold', color: '#dc3545' }}
-                  readOnly
-                />
-              </FormGroup>
             </InlineFormGrid>
           </div>
 
@@ -722,9 +767,16 @@ export const IncidentCallTaking: React.FC = () => {
         </div>
       </Section>
       <ButtonRow>
-        <CancelButton onClick={openCancelModal} disabled={dispatching || !isActiveIncident || otherActivatedLocal || otherActivatedRemote}>Cancel Incident</CancelButton>
+        <CancelButton onClick={openCancelModal} disabled={dispatching || !canCancelIncident}>Cancel Incident</CancelButton>
         <DispatchButton onClick={dispatchIncident} disabled={dispatching || !isActiveIncident}>{dispatching ? 'Dispatching...' : 'Dispatch Incident'}</DispatchButton>
       </ButtonRow>
+      {cancellationStatus?.incidentNumber === formData.incidentNumber && cancellationStatus.error && (
+        <p role="alert" style={{ color: '#dc3545' }}>{cancellationStatus.error}</p>
+      )}
+      {cancellationStatus?.incidentNumber === formData.incidentNumber && !cancellationStatus.error &&
+        (cancellationStatus.blocked || (!cancellationStatus.pending && otherActivatedLocal)) && (
+          <p>Cancellation is unavailable because this incident has progressed or has already been cancelled.</p>
+        )}
     </MainContent>
   );
 };

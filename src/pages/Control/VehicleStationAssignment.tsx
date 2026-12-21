@@ -1327,7 +1327,7 @@ export const VehicleStationAssignment: React.FC = () => {
           fillColor: [248, 249, 250] as [number, number, number],
           ...vfhSetup.tableConfig.alternateRowStyles
         },
-        margin: { top: 50, right: 5, bottom: 30, left: 5 },
+        margin: { ...vfhSetup.tableConfig.margin, top: 50, bottom: 30 },
         tableWidth: 'auto' as const,
         columnStyles: {
           0: { cellWidth: 'auto' as const }, // Call Sign

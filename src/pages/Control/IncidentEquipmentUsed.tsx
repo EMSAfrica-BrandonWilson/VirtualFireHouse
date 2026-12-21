@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 import { DropdownOptionsModal } from '../../components/UI/DropdownOptionsModal';
@@ -213,7 +214,9 @@ export const IncidentEquipmentUsed: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="equipment-title">Equipment Used</Title>
+              <IncidentTitleRow incidentNumber={incidentNumber}>
+                <Title id="equipment-title">Equipment Used</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               <Paragraph>
                 Record equipment and tools utilized during the incident response. The incident number is shown for context.
@@ -229,9 +232,6 @@ export const IncidentEquipmentUsed: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
-            <Input type="text" value={incidentNumber} readOnly placeholder="yyyy-mm-dd hh:mm 00001" style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }} />
-          </div>
           <div style={{ marginTop: '12px' }}>
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <div style={{ display: 'flex', flexDirection: 'column' }}>

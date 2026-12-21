@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 import 'jspdf';
@@ -33,7 +34,6 @@ const Divider = styled.hr` width: 100%; border: 5px solid #FF9900; border-radius
 const Paragraph = styled.p` font-size: 125%; letter-spacing: 1.25px; line-height: 25px; text-align: justify; margin-bottom: 15px;`;
 const HeaderImage = styled.img` width: 224px; height: auto; max-width: 224px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
 const ImagePlaceholder = styled.div` width: 224px; height: 160px; background: #f5f5f5; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #666; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
-const Input = styled.input` width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 3px; font-size: 13px; &:focus { border-color: #1177BB; outline: none; }`;
 
 const ButtonRow = styled.div`
   display: flex;
@@ -1093,7 +1093,9 @@ export const IncidentReport: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="incident-report-title">Incident Report</Title>
+              <IncidentTitleRow incidentNumber={incidentNumber}>
+                <Title id="incident-report-title">Incident Report</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               <Paragraph>
                 Review and finalize the overall incident report. The incident number is shown for context.
@@ -1109,9 +1111,6 @@ export const IncidentReport: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
-            <Input type="text" value={incidentNumber} readOnly placeholder="yyyy-mm-dd hh:mm 00001" style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }} />
-          </div>
         </div>
       </Section>
       <ButtonRow>

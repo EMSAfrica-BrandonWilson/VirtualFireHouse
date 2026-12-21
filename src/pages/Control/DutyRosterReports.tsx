@@ -244,11 +244,11 @@ export const DutyRosterReports: React.FC = () => {
       const pdfData = {
         departmentName: 'King Fahd International Airport',
         departmentType: 'Airport Rescue & Fire Fighting Services',
-        reportTitle: 'Daily Duty Roster Report',
+        reportTitle: `Daily Duty Roster Report - ${roster.shiftName}`,
         summaryText: `Duty Roster Date: ${roster.rosterDate} - ${roster.shiftName} - Total Staff: ${countAssignedStaff(roster.rows)}`,
         currentUser
       };
-      const setup = setupVFHStandardPDF({ doc, logoBase64: logoBase64 || undefined, data: pdfData });
+      const setup = setupVFHStandardPDF({ doc, logoBase64: logoBase64 || undefined, data: pdfData, headerOffsetY: -8 });
 
       const stations = new Map<string, RosterAssignment[]>();
       roster.rows.forEach(row => stations.set(row.station_name, [...(stations.get(row.station_name) || []), row]));
@@ -276,9 +276,9 @@ export const DutyRosterReports: React.FC = () => {
 
       autoTable(doc, {
         ...setup.tableConfig,
-        startY: 50,
+        startY: 38,
         styles: { fontSize: 9, cellPadding: 3, overflow: 'linebreak' as const, ...setup.tableConfig.styles },
-        margin: { top: 50, right: 5, bottom: 30, left: 5 },
+        margin: { ...setup.tableConfig.margin, top: 38, bottom: 30 },
         tableWidth: 'auto' as const,
         head: [['Vehicle', ...STAFF_FIELDS.map(field => STAFF_FIELD_LABELS[field]), 'Daily Duty']],
         headStyles: { ...setup.tableConfig.headStyles, fillColor: colour },

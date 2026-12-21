@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatDateTimeReadable } from '../../lib/utils';
@@ -29,7 +30,6 @@ const Divider = styled.hr` width: 100%; border: 5px solid #FF9900; border-radius
 const Paragraph = styled.p` font-size: 125%; letter-spacing: 1.25px; line-height: 25px; text-align: justify; margin-bottom: 15px;`;
 const HeaderImage = styled.img` width: 224px; height: auto; max-width: 224px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
 const ImagePlaceholder = styled.div` width: 224px; height: 160px; background: #f5f5f5; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #666; box-shadow: 0 2px 8px rgba(0,0,0,.1);`;
-const Input = styled.input` width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 3px; font-size: 13px; &:focus { border-color: #1177BB; outline: none; }`;
 const ConfirmText = styled.span` font-size: 125%; letter-spacing: 1.25px; line-height: 25px; `;
 const SmallInfo = styled.div` font-size: 125%; letter-spacing: 1.25px; line-height: 25px; color: #1177BB; margin-left: 28px; font-weight: 700; `;
 
@@ -112,13 +112,6 @@ const CancelButton = styled.button`
   &:hover { background-color: #dee2e6; }
 `;
 
-const TopControlsRow = styled.div`
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: flex-end;
-  margin-top: 12px;
-`;
 
 const WidgetContainer = styled.div`
   margin-top: 16px;
@@ -295,7 +288,9 @@ export const IncidentRecordLockStatus: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="lock-status-title">Record Lock Status</Title>
+              <IncidentTitleRow incidentNumber={incidentNumber}>
+                <Title id="lock-status-title">Record Lock Status</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               <Paragraph>
                 This page completes the incident record through three confirmations. The Dispatcher marks the incident as complete, the Officer In Charge confirms it is ready for reconciliation, and the Admin verifies reconciliation and archival. When all confirmations are captured, use the Save action to continue to the Incident Report for final review.
@@ -316,9 +311,6 @@ export const IncidentRecordLockStatus: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <TopControlsRow>
-            <Input type="text" value={incidentNumber} readOnly placeholder="yyyy-mm-dd hh:mm 00001" style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }} />
-          </TopControlsRow>
 
           <WidgetContainer>
             <div role="group" aria-label="Record lock confirmations" style={{ display: 'grid', gap: '16px' }}>

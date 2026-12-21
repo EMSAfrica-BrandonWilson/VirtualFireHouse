@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo , useCallback} from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -7,6 +7,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF } from '../../utils/pdfReportHelper';
 import { getCompanyLogo } from '../../utils/companyLogo';
+import { reconcileOutOfServiceVehicles, type OutOfServiceVehicle, type VehicleAssignment } from './outOfServiceVehicles';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -286,28 +287,7 @@ const ReasonTextArea = styled.textarea`
   }
 `;
 
-interface Vehicle {
-  id: string;
-  vehicle_number: string;
-  vehicle_type: string;
-  status: string;
-  readiness: string;
-  assigned_station: string;
-  driver_name?: string;
-  crew_members?: string;
-  call_sign?: string;
-  vehicle_make?: string;
-  vehicle_model?: string;
-  out_of_service_reason?: string;
-  out_of_service_date?: string;
-  in_service_date?: string;
-  estimated_return_date?: string;
-  maintenance_notes?: string;
-  maintenance_type?: 'Corrective Maintenance' | 'Planned Maintenance';
-  reason_text?: string;
-  created_at?: string;
-  updated_at?: string;
-}
+type Vehicle = OutOfServiceVehicle;
 
 interface DailyRecord {
   id?: number;
@@ -323,6 +303,8 @@ interface DailyRecord {
 export default function VehiclesOutOfService() {
   const navigate = useNavigate();
   const { user, userProfile, loading: authLoading } = useAuth();
+  const userId = user?.id;
+  const loadRequest = useRef(0);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [allVehicles, setAllVehicles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -702,12 +684,15 @@ export default function VehiclesOutOfService() {
   };
 
   // Load all vehicle assignments for a specific date (for counting purposes)
-  const loadAllAssignmentsForDate = async (date: string) => {
+  const loadAllAssignmentsForDate = async (date: string, isCurrent: () => boolean) => {
     let { data: allAssignments, error: allError } = await supabase
       .from('03_ecc_02_duty_roster_01_station_assignments')
       .select('*')
       .eq('assignment_date', date)
       .order('call_sign', { ascending: true });
+    if (allError) throw allError;
+    if (!allAssignments) throw new Error('No response was returned while loading vehicle assignments.');
+    const selectedAssignments: VehicleAssignment[] = allAssignments;
 
     // FALLBACK: If no assignments found for this date, fetch the most recent available assignment set
     // This ensures the "Total" denominator in flash cards is correct even if roster data is missing for past dates
@@ -753,8 +738,8 @@ export default function VehiclesOutOfService() {
       return arr.findIndex(x => (x.call_sign || '').toString().trim().toUpperCase() === key) === idx;
     });
 
-    setAllVehicles(uniqueAllVehicles);
-    return uniqueAllVehicles;
+    if (isCurrent()) setAllVehicles(uniqueAllVehicles);
+    return selectedAssignments || [];
   };
 
   // Update an existing daily record
@@ -876,6 +861,8 @@ export default function VehiclesOutOfService() {
 
   // Load daily record for the selected date - with automatic copying from previous day
   const loadDailyRecord = useCallback(async () => {
+    const request = ++loadRequest.current;
+    const isCurrent = () => request === loadRequest.current;
     try {
       setLoading(true);
       setError(null);
@@ -883,7 +870,8 @@ export default function VehiclesOutOfService() {
       const currentDate = getCurrentDate();
 
       // Load all vehicles for counting purposes (flash cards)
-      await loadAllAssignmentsForDate(currentDate);
+      const assignments = await loadAllAssignmentsForDate(currentDate, isCurrent);
+      if (!isCurrent()) return;
 
       // Load daily record for the selected date
       const { data: record, error: recordError } = await supabase
@@ -892,8 +880,29 @@ export default function VehiclesOutOfService() {
         .eq('record_date', currentDate)
         .single();
 
+      if (!isCurrent()) return;
       if (recordError && recordError.code !== 'PGRST116') {
-        console.error('Error loading daily record:', recordError);
+        throw recordError;
+      }
+
+      if (assignments.length > 0 || currentDate === new Date().toISOString().split('T')[0]) {
+        const previousDate = new Date(`${currentDate}T00:00:00Z`);
+        previousDate.setUTCDate(previousDate.getUTCDate() - 1);
+        const { data: previousRecord, error: previousError } = await supabase
+          .from('daily_vehicle_records')
+          .select('vehicles_data')
+          .eq('record_date', previousDate.toISOString().slice(0, 10))
+          .maybeSingle();
+        if (!isCurrent()) return;
+        if (previousError) throw previousError;
+
+        const savedVehicles: Vehicle[] = Array.isArray(record?.vehicles_data) ? record.vehicles_data : [];
+        const previousVehicles: Vehicle[] = Array.isArray(previousRecord?.vehicles_data) ? previousRecord.vehicles_data : [];
+        const latestVehicles = reconcileOutOfServiceVehicles(assignments, savedVehicles, previousVehicles);
+        setCurrentRecord(record || null);
+        loadVehiclesFromRecord({ record_date: currentDate, vehicles_data: latestVehicles });
+        setLastUpdated(new Date());
+        return;
       }
 
       // If no record exists for this date, automatically copy from the most recent previous date
@@ -909,7 +918,9 @@ export default function VehiclesOutOfService() {
           .order('record_date', { ascending: false })
           .limit(5);
 
-        if (!prevError && previousRecords && previousRecords.length > 0) {
+        if (!isCurrent()) return;
+        if (prevError) throw prevError;
+        if (previousRecords && previousRecords.length > 0) {
           // Find the first record that has non-empty vehicles_data
           const previousRecord = previousRecords.find(r => r.vehicles_data && Array.isArray(r.vehicles_data) && r.vehicles_data.length > 0);
 
@@ -917,45 +928,14 @@ export default function VehiclesOutOfService() {
             console.log(`Found previous record from ${previousRecord.record_date} with ${previousRecord.vehicles_data.length} vehicles - copying forward`);
 
             // Copy the previous record to the current date
-            if (user) {
+            if (userId) {
               try {
-                // Deep copy the vehicles data
-                let vehiclesToCopy = JSON.parse(JSON.stringify(previousRecord.vehicles_data));
-
-                // IF TODAY: Cross-check with live roster to remove vehicles that are back in service
-                const todayStr = new Date().toISOString().split('T')[0];
-                if (currentDate === todayStr) {
-                   const { data: liveAssignments } = await supabase
-                     .from('03_ecc_02_duty_roster_01_station_assignments')
-                     .select('call_sign, status, is_workshop')
-                     .eq('assignment_date', todayStr);
-                     
-                   if (liveAssignments && liveAssignments.length > 0) {
-                     const inServiceSet = new Set(
-                       liveAssignments
-                         .filter(a => a.status === 'In Service' || a.status === 'Available')
-                         .map(a => (a.call_sign || '').trim().toUpperCase())
-                     );
-                     
-                     // Filter out vehicles that are now In Service
-                     const originalCount = vehiclesToCopy.length;
-                     vehiclesToCopy = vehiclesToCopy.filter((v: any) => {
-                       const key = (v.call_sign || v.vehicle_number || '').trim().toUpperCase();
-                       // Keep if NOT in service set
-                       return !inServiceSet.has(key);
-                     });
-                     
-                     if (vehiclesToCopy.length < originalCount) {
-                       console.log(`Removed ${originalCount - vehiclesToCopy.length} vehicles that are back in service.`);
-                     }
-                   }
-                }
-
+                const vehiclesToCopy = JSON.parse(JSON.stringify(previousRecord.vehicles_data));
                 const newRecordData = {
                   record_date: currentDate,
                   vehicles_data: vehiclesToCopy,
-                  created_by: user.id,
-                  updated_by: user.id,
+                  created_by: userId,
+                  updated_by: userId,
                   notes: `Auto-copied from ${previousRecord.record_date}`
                 };
 
@@ -965,21 +945,14 @@ export default function VehiclesOutOfService() {
                   .select()
                   .single();
 
-                if (!insertError && newRecord) {
-                  console.log(`Successfully created record for ${currentDate} from ${previousRecord.record_date}`);
-                  setCurrentRecord(newRecord);
-
-                  // Use the record data as primary source for vehicles
-                  loadVehiclesFromRecord(newRecord);
-                } else {
-                  console.error('Error creating new record:', insertError);
-                  setCurrentRecord(null);
-                  setVehicles([]);
-                }
+                if (!isCurrent()) return;
+                if (insertError) throw insertError;
+                if (!newRecord) throw new Error('The copied daily record was not returned.');
+                setCurrentRecord(newRecord);
+                loadVehiclesFromRecord(newRecord);
               } catch (copyError) {
-                console.error('Error copying previous record:', copyError);
-                setCurrentRecord(null);
-                setVehicles([]);
+                if (!isCurrent()) return;
+                throw copyError;
               }
             } else {
               setCurrentRecord(null);
@@ -996,60 +969,24 @@ export default function VehiclesOutOfService() {
           setVehicles([]);
         }
       } else if (record) {
-        // Record exists for this date - use it as primary source
-        console.log(`Found existing record for ${currentDate}`);
-        
-        // IF TODAY: Cross-check with live roster to remove vehicles that are back in service
-        // We update the local view but maybe NOT the DB immediately (unless user saves), 
-        // OR we update DB to keep it clean?
-        // Let's filter for display first.
-        let displayRecord = record;
-        const todayStr = new Date().toISOString().split('T')[0];
-        
-        if (currentDate === todayStr) {
-           const { data: liveAssignments } = await supabase
-             .from('03_ecc_02_duty_roster_01_station_assignments')
-             .select('call_sign, status, is_workshop')
-             .eq('assignment_date', todayStr);
-             
-           if (liveAssignments && liveAssignments.length > 0) {
-             const inServiceSet = new Set(
-               liveAssignments
-                 .filter(a => a.status === 'In Service' || a.status === 'Available')
-                 .map(a => (a.call_sign || '').trim().toUpperCase())
-             );
-             
-             if (record.vehicles_data && Array.isArray(record.vehicles_data)) {
-                 const filteredVehicles = record.vehicles_data.filter((v: any) => {
-                   const key = (v.call_sign || v.vehicle_number || '').trim().toUpperCase();
-                   return !inServiceSet.has(key);
-                 });
-                 
-                 if (filteredVehicles.length !== record.vehicles_data.length) {
-                     console.log(`Filtered out ${record.vehicles_data.length - filteredVehicles.length} vehicles that are back in service.`);
-                     displayRecord = { ...record, vehicles_data: filteredVehicles };
-                     
-                     // Optional: Auto-save the cleanup to DB?
-                     // For now, let's just update the display so the user sees the correct list.
-                     // They can click "Save Record" to persist the removal if they are in edit mode.
-                 }
-             }
-           }
-        }
-
-        setCurrentRecord(displayRecord);
-        loadVehiclesFromRecord(displayRecord);
+        setCurrentRecord(record);
+        loadVehiclesFromRecord(record);
       } else {
         setCurrentRecord(null);
         setVehicles([]);
       }
     } catch (err: any) {
-      console.error('Error in loadDailyRecord:', err);
-      setError(err.message || 'Failed to load daily record');
+      if (isCurrent()) {
+        console.error('Error in loadDailyRecord:', err);
+        setVehicles([]);
+        setAllVehicles([]);
+        setCurrentRecord(null);
+        setError(err.message || 'Failed to load daily record');
+      }
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [getCurrentDate, user]);
+  }, [getCurrentDate, userId]);
 
   const generatePDF = async () => {
     try {
@@ -1172,16 +1109,12 @@ export default function VehiclesOutOfService() {
   };
 
   useEffect(() => {
-    if (user) {
-      loadDailyRecord();
+    const requestRef = loadRequest;
+    if (userId) {
+      void loadDailyRecord();
     }
-  }, [user, loadDailyRecord]);
-
-  useEffect(() => {
-    if (user) {
-      loadDailyRecord();
-    }
-  }, [selectedDate, user, loadDailyRecord]);
+    return () => { requestRef.current++; };
+  }, [userId, loadDailyRecord]);
 
   if (authLoading) {
     return (

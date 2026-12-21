@@ -14,12 +14,14 @@ export interface PDFLogoOptions {
   logoBase64: string;
   doc: jsPDF;
   layout?: { width: number; rightMargin: number };
+  offsetY?: number;
 }
 
 export interface PDFHeaderOptions {
   doc: jsPDF;
   data: PDFReportData;
   renderReportTitle?: boolean;
+  offsetY?: number;
 }
 
 export interface PDFFooterOptions {
@@ -83,7 +85,7 @@ export const getRoleIndex = (name?: string): number => {
 /**
  * Add standardized logo to PDF
  */
-export const addStandardizedLogo = ({ logoBase64, doc, layout }: PDFLogoOptions): void => {
+export const addStandardizedLogo = ({ logoBase64, doc, layout, offsetY = 0 }: PDFLogoOptions): void => {
   try {
     const imageFormat = PDF_REPORT_CONFIG.UTILS.detectImageFormat(logoBase64);
     // Position logo near the right margin dynamically based on page width
@@ -106,8 +108,8 @@ export const addStandardizedLogo = ({ logoBase64, doc, layout }: PDFLogoOptions)
     const x = Math.max(0, pageWidth - rightMargin - width);
     // Raise the logo so its top aligns with the header's top text area
     // Use standardized logo Y from config for consistent alignment across orientations
-    const y = Math.max(8, PDF_REPORT_CONFIG.LOGO.Y);
-    
+    const y = Math.max(8, PDF_REPORT_CONFIG.LOGO.Y + offsetY);
+
     doc.addImage(
       logoBase64,
       imageFormat,
@@ -124,7 +126,7 @@ export const addStandardizedLogo = ({ logoBase64, doc, layout }: PDFLogoOptions)
 /**
  * Add standardized header to PDF according to VFH A4 specification
  */
-export const addStandardizedHeader = ({ doc, data, renderReportTitle = true }: PDFHeaderOptions): void => {
+export const addStandardizedHeader = ({ doc, data, renderReportTitle = true, offsetY = 0 }: PDFHeaderOptions): void => {
   const { departmentName, departmentType, reportTitle } = data;
   // Compute dynamic center X based on current page width to support both
   // portrait and landscape orientations.
@@ -145,7 +147,7 @@ export const addStandardizedHeader = ({ doc, data, renderReportTitle = true }: P
   doc.text(
     departmentName,
     centerX,
-    PDF_REPORT_CONFIG.HEADER.DEPARTMENT_NAME.Y,
+    PDF_REPORT_CONFIG.HEADER.DEPARTMENT_NAME.Y + offsetY,
     { align: PDF_REPORT_CONFIG.HEADER.DEPARTMENT_NAME.ALIGN }
   );
 
@@ -159,7 +161,7 @@ export const addStandardizedHeader = ({ doc, data, renderReportTitle = true }: P
     doc.text(
       departmentType,
       centerX,
-      PDF_REPORT_CONFIG.HEADER.DEPARTMENT_TYPE.Y,
+      PDF_REPORT_CONFIG.HEADER.DEPARTMENT_TYPE.Y + offsetY,
       { align: PDF_REPORT_CONFIG.HEADER.DEPARTMENT_TYPE.ALIGN }
     );
   }
@@ -175,7 +177,7 @@ export const addStandardizedHeader = ({ doc, data, renderReportTitle = true }: P
   doc.text(
     reportTitle,
     centerX,
-    reportTitleY,
+    reportTitleY + offsetY,
     { align: PDF_REPORT_CONFIG.HEADER.REPORT_TITLE.ALIGN }
   );
 };
@@ -310,6 +312,7 @@ export interface VFHStandardPDFSetupOptions {
   footerInset?: { side: number; bottom: number };
   renderReportTitle?: boolean;
   logoLayout?: { width: number; rightMargin: number };
+  headerOffsetY?: number;
 }
 
 export interface VFHStandardPDFSetupResult {
@@ -387,8 +390,14 @@ export const setupVFHStandardPDF = ({
   data,
   footerInset,
   renderReportTitle,
-  logoLayout
+  logoLayout,
+  headerOffsetY = 0
 }: VFHStandardPDFSetupOptions): VFHStandardPDFSetupResult => {
+  const landscape = doc.internal.pageSize.getWidth() > doc.internal.pageSize.getHeight();
+  if (landscape) {
+    doc.viewerPreferences({ PrintScaling: 'None', PickTrayByPDFSize: true });
+  }
+
   // Set VFH A4 standard document properties
   const departmentName = getActiveApplicationHeaderName();
   const docProperties = PDF_REPORT_CONFIG.UTILS.generateDocumentProperties(
@@ -408,14 +417,14 @@ export const setupVFHStandardPDF = ({
   
   // Add logo if provided
   if (logoBase64) {
-    addStandardizedLogo({ logoBase64, doc, layout: logoLayout });
+    addStandardizedLogo({ logoBase64, doc, layout: logoLayout, offsetY: headerOffsetY });
   }
 
   // Add header
-  addStandardizedHeader({ doc, data: effectiveData, renderReportTitle });
+  addStandardizedHeader({ doc, data: effectiveData, renderReportTitle, offsetY: headerOffsetY });
 
   // Get table start position
-  const tableStartY = getTableStartY(!!effectiveData.departmentType);
+  const tableStartY = getTableStartY(!!effectiveData.departmentType) + headerOffsetY;
   
   // Generate VFH A4 standard filename
   const filename = PDF_REPORT_CONFIG.UTILS.generateFilename(effectiveData.departmentName, effectiveData.reportTitle);
@@ -427,7 +436,11 @@ export const setupVFHStandardPDF = ({
       styles: PDF_REPORT_CONFIG.TABLE.STYLES,
       headStyles: PDF_REPORT_CONFIG.TABLE.HEAD_STYLES,
       alternateRowStyles: PDF_REPORT_CONFIG.TABLE.ALTERNATE_ROW_STYLES,
-      margin: PDF_REPORT_CONFIG.TABLE.MARGIN,
+      margin: landscape ? {
+        ...PDF_REPORT_CONFIG.TABLE.MARGIN,
+        left: PDF_REPORT_CONFIG.TABLE.LANDSCAPE_SIDE_MARGIN,
+        right: PDF_REPORT_CONFIG.TABLE.LANDSCAPE_SIDE_MARGIN
+      } : PDF_REPORT_CONFIG.TABLE.MARGIN,
       tableWidth: PDF_REPORT_CONFIG.TABLE.TABLE_WIDTH,
       didDrawPage: (pageData: any) => {
         // Defer accurate total page count until after table completes
@@ -436,9 +449,9 @@ export const setupVFHStandardPDF = ({
         // Add header on each page (skip first page as it's already added)
         if (pageData.pageNumber > 1) {
           if (logoBase64) {
-            addStandardizedLogo({ logoBase64, doc, layout: logoLayout });
+            addStandardizedLogo({ logoBase64, doc, layout: logoLayout, offsetY: headerOffsetY });
           }
-          addStandardizedHeader({ doc, data: effectiveData, renderReportTitle });
+          addStandardizedHeader({ doc, data: effectiveData, renderReportTitle, offsetY: headerOffsetY });
         }
         
         // Add footer on every page (skip page number; will add in a final pass)

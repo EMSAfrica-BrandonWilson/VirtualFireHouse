@@ -131,6 +131,7 @@ const StaffReportRedShift = lazy(() => import('./pages/Admin/Register/Staff/Staf
 const StaffShiftReports = lazy(() => import('./pages/Admin/Register/Staff/StaffShiftReports').then(m => ({ default: m.StaffShiftReports })));
 const AssignBlueShiftAll = lazy(() => import('./pages/Admin/Register/Staff/AssignBlueShiftAll').then(m => ({ default: m.AssignBlueShiftAll })));
 const StaffBatchUpdate = lazy(() => import('./pages/Admin/StaffBatchUpdate').then(m => ({ default: m.StaffBatchUpdate })));
+const BulkStaffImport = lazy(() => import('./pages/Admin/BulkStaffImport').then(m => ({ default: m.BulkStaffImport })));
 const VehiclesReports = lazy(() => import('./pages/Admin/Register/VehiclesReports').then(m => ({ default: m.VehiclesReports })));
 const EquipmentReports = lazy(() => import('./pages/Admin/Register/EquipmentReports').then(m => ({ default: m.EquipmentReports })));
   const ShiftSystemsReports = lazy(() => import('./pages/Admin/Register/ShiftSystemsReports').then(m => ({ default: m.ShiftSystemsReports })));
@@ -629,6 +630,9 @@ function App() {
               } />
               <Route path="/admin/system-admin/batch-update" element={
                 <MainMaster><SystemAdminRoute><StaffBatchUpdate /></SystemAdminRoute></MainMaster>
+              } />
+              <Route path="/admin/system-admin/bulk-staff-import" element={
+                <MainMaster><SystemAdminRoute><BulkStaffImport /></SystemAdminRoute></MainMaster>
               } />
               <Route path="/admin/batch-update" element={<Navigate to="/admin/system-admin/batch-update" replace />} />
               <Route path="/admin/register/staff/batch-update" element={<Navigate to="/admin/system-admin/batch-update" replace />} />

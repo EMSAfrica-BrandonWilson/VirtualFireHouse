@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { supabase } from '../../lib/supabase';
 import { usePageImage } from '../../hooks/usePageImage';
 
@@ -159,13 +160,6 @@ const FormRow = styled.div`
   margin-top: 12px;
 `;
 
-const TopControlsRow = styled.div`
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: flex-end;
-  margin-top: 12px;
-`;
 
 const Label = styled.label`
   font-weight: bold;
@@ -291,7 +285,9 @@ export const IncidentWeatherInformation: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="weather-info-title">Weather Information</Title>
+              <IncidentTitleRow incidentNumber={incidentNumber}>
+                <Title id="weather-info-title">Weather Information</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               <Paragraph>
                 This page allows for the manual entry of weather conditions relevant to the incident. 
@@ -309,15 +305,6 @@ export const IncidentWeatherInformation: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-
-          <TopControlsRow>
-            <Input 
-              value={incidentNumber} 
-              readOnly 
-              placeholder="Incident Number" 
-              style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }} 
-            />
-          </TopControlsRow>
 
           {lastSavedAt && <InfoBanner>Last saved: {new Date(lastSavedAt).toLocaleString()}</InfoBanner>}
 

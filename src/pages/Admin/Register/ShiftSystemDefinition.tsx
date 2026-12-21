@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../hooks/usePageImage';
 import { supabase } from '../../../lib/supabase';
+import { deleteShiftSystem } from './deleteShiftSystem';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -246,6 +247,19 @@ const SaveButton = styled.button`
   }
 `;
 
+const DeleteButton = styled(SaveButton)`
+  background-color: #dc3545;
+
+  &:hover:not(:disabled) {
+    background-color: #b02a37;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+`;
+
 const StatusBar = styled.div`
   margin-top: 10px;
   font-size: 13px;
@@ -327,11 +341,13 @@ export const ShiftSystemDefinition: React.FC = () => {
   }]);
   const [selectedPatternIndex, setSelectedPatternIndex] = useState<number>(0);
   const [saving, setSaving] = useState<boolean>(false);
+  const [deleting, setDeleting] = useState<boolean>(false);
   const [saveMessage, setSaveMessage] = useState<string>('');
-  const [_loadingSystem, setLoadingSystem] = useState<boolean>(false);
+  const [loadingSystem, setLoadingSystem] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<boolean>(true); // fields inactive by default
-  const [_lastLoadedSystemName, setLastLoadedSystemName] = useState<string>('');
+  const [loadedSystem, setLoadedSystem] = useState<{ id: string | number; name: string; isDefault: boolean; active: boolean } | null>(null);
   const [isDefault, setIsDefault] = useState<boolean>(false);
+  const loadSequence = React.useRef(0);
 
   const current = patterns[selectedPatternIndex];
 
@@ -427,8 +443,8 @@ export const ShiftSystemDefinition: React.FC = () => {
 
   
 
-  const handleAdd = () => {
-    setViewMode(false);
+  const resetForm = () => {
+    setLoadedSystem(null);
     setShiftSystemName('');
     setIsDefault(false);
     // Reset current pattern to defaults for new entry
@@ -444,6 +460,11 @@ export const ShiftSystemDefinition: React.FC = () => {
     }]);
     setSelectedPatternIndex(0);
     setSaveMessage('');
+  };
+
+  const handleAdd = () => {
+    resetForm();
+    setViewMode(false);
   };
 
   const handleEdit = () => {
@@ -486,7 +507,7 @@ export const ShiftSystemDefinition: React.FC = () => {
         shift_names: current.shiftNames,
         rotation_order: current.rotationOrder,
         shift_colors: current.shiftColors,
-        active: true,
+        active: loadedSystem?.active ?? true,
         is_default: isDefault
       };
       const { error } = await supabase
@@ -521,7 +542,6 @@ export const ShiftSystemDefinition: React.FC = () => {
       }
       // After successful save, reload from DB and lock fields
       await loadShiftSystem(payload.system_name);
-      setLastLoadedSystemName(payload.system_name);
       setViewMode(true);
       setSaveMessage('Shift system definition saved successfully.');
       // Refresh registered list after successful save
@@ -545,7 +565,7 @@ export const ShiftSystemDefinition: React.FC = () => {
   const [registeredLoading, setRegisteredLoading] = useState<boolean>(false);
   const [registeredError, setRegisteredError] = useState<string>('');
 
-  const loadRegisteredSystems = async () => {
+  const loadRegisteredSystems = async (autoLoadDefault = true) => {
     setRegisteredLoading(true);
     setRegisteredError('');
     try {
@@ -557,12 +577,10 @@ export const ShiftSystemDefinition: React.FC = () => {
       setRegisteredSystems((data || []).map((row: any) => row.system_name).filter(Boolean));
       
       // Auto-load default if available and no system currently loaded
-      if (!shiftSystemName) {
+      if (autoLoadDefault && !shiftSystemName) {
         const defaultSystem = (data || []).find((row: any) => row.is_default);
         if (defaultSystem) {
-           // We found a default system, let's load it
-           // Use a slight timeout to ensure state is ready if called from useEffect
-           setTimeout(() => loadShiftSystem(defaultSystem.system_name), 0);
+          await loadShiftSystem(defaultSystem.system_name);
         }
       }
     } catch (err: any) {
@@ -579,23 +597,29 @@ export const ShiftSystemDefinition: React.FC = () => {
   }, []);
 
   const loadShiftSystem = async (name: string) => {
+    const request = ++loadSequence.current;
     setSaveMessage('Loading selected shift system...');
+    setLoadedSystem(null);
     setLoadingSystem(true);
     try {
       const { data, error } = await supabase
         .from('02_admin_shift_system_definitions')
-        .select('system_name, number_of_shifts, start_date, start_time, duration_hours, shift_names, rotation_order, shift_colors, active, is_default')
+        .select('id, system_name, number_of_shifts, start_date, start_time, duration_hours, shift_names, rotation_order, shift_colors, active, is_default')
         .eq('system_name', name)
         .single();
+      if (request !== loadSequence.current) return;
       if (error) throw error;
       if (!data) {
         setSaveMessage('No data found for the selected shift system.');
         return;
       }
-      setShiftSystemName((data as any).system_name || name);
-      setLastLoadedSystemName((data as any).system_name || name);
-      setIsDefault(!!(data as any).is_default);
-      
+      if (typeof data.id !== 'string' && typeof data.id !== 'number') {
+        throw new Error('The selected shift system has no valid identifier.');
+      }
+      setShiftSystemName(data.system_name || name);
+      setLoadedSystem({ id: data.id, name: data.system_name || name, isDefault: !!data.is_default, active: data.active !== false });
+      setIsDefault(!!data.is_default);
+
       const loaded: PatternDef = {
         patternName: 'Pattern 1',
         numberOfShifts: (data as any).number_of_shifts ?? 1,
@@ -611,11 +635,36 @@ export const ShiftSystemDefinition: React.FC = () => {
       setViewMode(true);
       setSaveMessage(`Loaded "${(data as any).system_name || name}" into the form.`);
     } catch (err: any) {
+      if (request !== loadSequence.current) return;
       console.error('Error loading shift system:', err);
       const msg = err?.message || 'Failed to load selected shift system.';
       setSaveMessage(msg);
     } finally {
-      setLoadingSystem(false);
+      if (request === loadSequence.current) setLoadingSystem(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!loadedSystem || !viewMode || saving || deleting || loadingSystem || registeredLoading) return;
+    const defaultWarning = loadedSystem.isDefault ? ' This is the default system; the shift calendar may use another system or its fallback after deletion.' : '';
+    if (!window.confirm(`Permanently delete shift system "${loadedSystem.name}"?${defaultWarning}`)) return;
+
+    setDeleting(true);
+    setSaveMessage('');
+    try {
+      await deleteShiftSystem(supabase, loadedSystem.id);
+      resetForm();
+      setViewMode(true);
+      setRegisteredSystems(currentSystems => currentSystems.filter(name => name !== loadedSystem.name));
+      await loadRegisteredSystems(false);
+      setSaveMessage(`Shift system "${loadedSystem.name}" deleted successfully.${loadedSystem.isDefault ? ' Select a new default system if needed.' : ''}`);
+    } catch (error: unknown) {
+      console.error('Error deleting shift system:', error);
+      const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+        ? error.message : 'Failed to delete shift system.';
+      setSaveMessage(message);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -659,14 +708,17 @@ export const ShiftSystemDefinition: React.FC = () => {
 
       {/* Definition Form Section */}
       <FormSection>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <SubTitle>Shift System Setup</SubTitle>
-          <div>
-            <AddButton onClick={handleAdd} type="button" disabled={!viewMode}>Add New Shift</AddButton>
-            <SaveButton onClick={handleSave} type="button" disabled={saving || viewMode}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <AddButton onClick={handleAdd} type="button" disabled={!viewMode || loadingSystem || deleting || registeredLoading}>Add New Shift</AddButton>
+            <SaveButton onClick={handleSave} type="button" disabled={saving || viewMode || loadingSystem || deleting || registeredLoading}>
               {saving ? 'Saving...' : 'Save Shift System'}
             </SaveButton>
-            <RefreshButton onClick={handleEdit} type="button" disabled={!viewMode}>Edit</RefreshButton>
+            <RefreshButton onClick={handleEdit} type="button" disabled={!viewMode || loadingSystem || deleting || registeredLoading}>Edit</RefreshButton>
+            <DeleteButton className="danger-action" onClick={handleDelete} type="button" disabled={!viewMode || !loadedSystem || saving || loadingSystem || deleting || registeredLoading}>
+              {deleting ? 'Deleting...' : 'Delete Shift System'}
+            </DeleteButton>
           </div>
         </div>
 
@@ -679,11 +731,14 @@ export const ShiftSystemDefinition: React.FC = () => {
                 <Select
                   id="systemNameSelect"
                   value={shiftSystemName}
+                  disabled={loadingSystem || deleting || saving || registeredLoading}
                   onChange={(e) => {
                     const name = e.target.value;
                     setShiftSystemName(name);
                     if (name) {
                       loadShiftSystem(name);
+                    } else {
+                      resetForm();
                     }
                   }}
                   style={{ flex: 1 }}
@@ -867,6 +922,8 @@ export const ShiftSystemDefinition: React.FC = () => {
                     <RegisteredSystemButton
                       key={name}
                       $color={registeredButtonPalette[idx % registeredButtonPalette.length]}
+                      type="button"
+                      disabled={!viewMode || loadingSystem || deleting || saving || registeredLoading}
                       onClick={() => loadShiftSystem(name)}
                       title="Click to load into form"
                     >

@@ -32,6 +32,7 @@ export const useSystemAdminAccess = () => {
     isAuthenticated: !!userId && !!token,
     loading: loading || (!!userId && !!token && !current),
     allowed: current?.allowed ?? false,
+    preservePending: !loading && !!userId && !!token && !current && check?.userId === userId && check.allowed,
     error: current?.error ?? null,
   };
 };

@@ -42,9 +42,19 @@ test('moves the number on call-taking save and only completes it after lock-stat
 });
 
 test('excludes canceled entries and surfaces invalid emergency numbers', () => {
-  const groups = buildIncidentGroups([entry(1)], types, [], [], [{ incident_number: fullNumber(1) }]);
+  const groups = buildIncidentGroups([entry(1)], types, [], [], [{ incident_number: fullNumber(1), cancel_reason: 'Operator Error' }]);
   assert.equal(groups.toDispatch.length, 0);
   assert.throws(() => buildIncidentGroups([{ ...entry(1), emergency_incident_number: null }], types, [], [], []), /no valid emergency incident number/);
+});
+
+test('keeps delayed incidents pending until dispatched or actually cancelled', () => {
+  const delayed = { incident_number: fullNumber(1), cancel_reason: 'Delay Response' };
+  const cancelled = { incident_number: fullNumber(1), cancel_reason: 'Operator Error' };
+  assert.equal(buildIncidentGroups([entry(1)], types, [], [], [delayed]).toDispatch[0].incident_number, fullNumber(1));
+  assert.equal(buildIncidentGroups([entry(1)], types, [], [], [delayed, cancelled]).toDispatch.length, 0);
+  const dispatched = buildIncidentGroups([entry(1)], types, [{ incident_number: fullNumber(1) }], [], [delayed]);
+  assert.equal(dispatched.toDispatch.length, 0);
+  assert.equal(dispatched.inProgress[0].incident_number, fullNumber(1));
 });
 
 test('matches historical short numbers without rewriting incident records', () => {
@@ -54,7 +64,7 @@ test('matches historical short numbers without rewriting incident records', () =
   assert.equal(progress.toDispatch.length, 0);
   assert.equal(progress.inProgress[0].incident_number, fullNumber(1));
   assert.equal(completed.completed[0].incident_number, fullNumber(1));
-  assert.equal(buildIncidentGroups([entry(1)], types, [], [], [{ incident_number: '000,001' }]).toDispatch.length, 0);
+  assert.equal(buildIncidentGroups([entry(1)], types, [], [], [{ incident_number: '000,001', cancel_reason: 'Operator Error' }]).toDispatch.length, 0);
 });
 
 test('does not place unrelated non-emergency calls in either status list', () => {

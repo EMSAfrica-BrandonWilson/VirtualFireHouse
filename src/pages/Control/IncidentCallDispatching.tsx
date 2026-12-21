@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -532,7 +533,9 @@ export const IncidentCallDispatching: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="dispatching-title">Incident Call Dispatching</Title>
+              <IncidentTitleRow incidentNumber={form.incidentNumber}>
+                <Title id="dispatching-title">Incident Call Dispatching</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               
               <Paragraph>
@@ -553,17 +556,6 @@ export const IncidentCallDispatching: React.FC = () => {
           </FlexRow>
           <div style={{ marginTop: '12px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px' }}>
             <PrimaryButton onClick={onInitiate}>Initiate Dispatch</PrimaryButton>
-            <Input
-              type="text"
-              id="incidentNumber"
-              name="incidentNumber"
-              value={form.incidentNumber}
-              onChange={handleChange}
-              required
-              placeholder="yyyy-mm-dd hh:mm 00001"
-              style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }}
-              readOnly
-            />
           </div>
 
           <div style={{ marginTop: '12px' }}>

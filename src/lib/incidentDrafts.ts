@@ -1,4 +1,7 @@
+export const callTakingDraftKey = (incidentNumber: string) => `vfh_call_taking_form:${incidentNumber}`;
+
 const incidentDraftPrefixes = [
+  'vfh_call_taking_form:',
   'vfh_dispatching_form:',
   'vfh_dispatched_stations:',
   'vfh_responding_vehicles:',

@@ -92,7 +92,8 @@ export const PDF_TABLE_CONFIG = {
     bottom: 20,
     left: 5,
   },
-  
+  LANDSCAPE_SIDE_MARGIN: 10,
+
   // Table width
   TABLE_WIDTH: 'auto' as const,
 };

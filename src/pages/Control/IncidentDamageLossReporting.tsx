@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -301,7 +302,9 @@ export const IncidentDamageLossReporting: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="damage-loss-title">Damage / Loss Reporting</Title>
+              <IncidentTitleRow incidentNumber={incidentNumber}>
+                <Title id="damage-loss-title">Damage / Loss Reporting</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               <Paragraph>
                 Capture property damage, asset loss and related financial impacts for the incident. The incident number is shown for context.
@@ -317,15 +320,6 @@ export const IncidentDamageLossReporting: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
-            <Input
-              type="text"
-              value={incidentNumber}
-              readOnly
-              placeholder="yyyy-mm-dd hh:mm 00001"
-              style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }}
-            />
-          </div>
           <div style={{ marginTop: '12px' }}>
             <LossGrid>
               <FormGroup>

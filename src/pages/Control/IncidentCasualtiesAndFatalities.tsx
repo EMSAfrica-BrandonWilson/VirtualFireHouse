@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
 import { supabase } from '../../lib/supabase';
 
@@ -84,14 +85,6 @@ const ImagePlaceholder = styled.div`
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 `;
 
-const Input = styled.input`
-  width: 100%;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  font-size: 13px;
-  &:focus { border-color: #1177BB; outline: none; }
-`;
 
 const Label = styled.label`
   font-weight: bold;
@@ -243,7 +236,9 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="casualties-title">Incident Casualties and Fatalities</Title>
+              <IncidentTitleRow incidentNumber={incidentNumber}>
+                <Title id="casualties-title">Incident Casualties and Fatalities</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               <Paragraph>
                 Record casualties and fatalities associated with the incident. The incident number is shown for context.
@@ -259,15 +254,6 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
-            <Input
-              type="text"
-              value={incidentNumber}
-              readOnly
-              placeholder="yyyy-mm-dd hh:mm 00001"
-              style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }}
-            />
-          </div>
           <div style={{ marginTop: '12px' }}>
             <InlineRow>
               <SmallGroup>

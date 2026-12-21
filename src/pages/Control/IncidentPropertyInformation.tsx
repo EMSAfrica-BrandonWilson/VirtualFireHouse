@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
 import { DropdownOptionsModal } from '../../components/UI/DropdownOptionsModal';
 import { supabase } from '../../lib/supabase';
@@ -314,7 +315,9 @@ export const IncidentPropertyInformation: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <Title id="property-title">Property Information</Title>
+              <IncidentTitleRow incidentNumber={incidentNumber}>
+                <Title id="property-title">Property Information</Title>
+              </IncidentTitleRow>
               <Divider aria-hidden="true" />
               <Paragraph>
                 Record the property details involved in the incident. The incident number is shown for context.
@@ -330,9 +333,6 @@ export const IncidentPropertyInformation: React.FC = () => {
               )}
             </ImageColumn>
           </FlexRow>
-          <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'flex-end' }}>
-            <Input type="text" value={incidentNumber} readOnly placeholder="yyyy-mm-dd hh:mm 00001" style={{ width: '24ch', fontWeight: 'bold', color: '#dc3545' }} />
-          </div>
           <div style={{ marginTop: '12px' }}>
             <InlineFourGrid>
               <FormGroup>

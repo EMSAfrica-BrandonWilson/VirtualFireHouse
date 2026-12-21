@@ -185,16 +185,10 @@ export const ApplianceBayDoors: React.FC = () => {
         if (!active || currentRequest !== request) return;
         setStations(options.stations);
         setStaff(options.staff);
-        setStationId(current => options.stations.some(station => station.id === current) ? current : '');
-        setStaffId(current => options.staff.some(member => member.id === current) ? current : '');
         setOptionsError('');
       } catch (loadError) {
         console.error('Failed to load checklist options:', loadError);
         if (active && currentRequest === request) {
-          setStations([]);
-          setStaff([]);
-          setStationId('');
-          setStaffId('');
           setOptionsError(`Unable to load stations and staff: ${loadError instanceof Error ? loadError.message : String(loadError)}`);
         }
       } finally {
@@ -235,8 +229,6 @@ export const ApplianceBayDoors: React.FC = () => {
       if (!currentStation || !currentMember) {
         setStations(currentOptions.stations);
         setStaff(currentOptions.staff);
-        if (!currentStation) setStationId('');
-        if (!currentMember) setStaffId('');
         throw new Error('The selected station or staff member is no longer eligible for the current fire department. Please select again.');
       }
       const { data, error: saveError } = await supabase.from('appliance_bay_door_checklists').insert({
@@ -323,6 +315,7 @@ export const ApplianceBayDoors: React.FC = () => {
                   <FormLabel htmlFor="station">Fire Station *</FormLabel>
                   <FormSelect id="station" value={stationId} onChange={event => setStationId(event.target.value)} required disabled={loading || saving}>
                     <option value="">{loading ? 'Loading stations...' : 'Select fire station...'}</option>
+                    {stationId && !stations.some(station => station.id === stationId) && <option value={stationId} disabled>Previously selected station is no longer available</option>}
                     {stations.map(station => <option key={station.id} value={station.id}>{station.name}</option>)}
                   </FormSelect>
                 </FormField>
@@ -330,6 +323,7 @@ export const ApplianceBayDoors: React.FC = () => {
                   <FormLabel htmlFor="completed-by">Completed By *</FormLabel>
                   <FormSelect id="completed-by" value={staffId} onChange={event => setStaffId(event.target.value)} required disabled={loading || saving}>
                     <option value="">{loading ? 'Loading staff...' : 'Select staff member...'}</option>
+                    {staffId && !staff.some(member => member.id === staffId) && <option value={staffId} disabled>Previously selected staff member is no longer available</option>}
                     {staff.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
                   </FormSelect>
                 </FormField>
@@ -348,6 +342,7 @@ export const ApplianceBayDoors: React.FC = () => {
               {optionsError && <p role="alert" style={{ color: '#b42318' }}>{optionsError}</p>}
               {!loading && !optionsError && stations.length === 0 && <p role="alert">No fire stations are available for the current fire department.</p>}
               {!loading && !optionsError && staff.length === 0 && <p role="alert">No ARO or ARO Supervisor staff are available for the current fire department.</p>}
+              {!optionsError && ((stationId && !stations.some(station => station.id === stationId)) || (staffId && !staff.some(member => member.id === staffId))) && <p role="alert">A selected station or staff member is no longer available. Please select again.</p>}
               {success && <p role="status">{success}</p>}
               <FormActions>
                 <FormButton type="submit" disabled={loading || saving || !checkType || stations.length === 0 || staff.length === 0}>{saving ? 'Saving...' : 'Complete Checklist'}</FormButton>

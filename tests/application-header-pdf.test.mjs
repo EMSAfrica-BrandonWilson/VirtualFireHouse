@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import pdfjs from 'pdfjs-dist/legacy/build/pdf.js';
 import { jsPDF } from 'jspdf';
-import { addStandardizedHeader } from '../src/utils/pdfReportHelper.ts';
+import autoTable from 'jspdf-autotable';
+import { addStandardizedHeader, setupVFHStandardPDF } from '../src/utils/pdfReportHelper.ts';
 import { getActiveApplicationHeaderName, getActiveApplicationHeaderSubtitle, getApplicationHeaderName, getApplicationHeaderSubtitle, setActiveApplicationHeaderName } from '../src/utils/applicationHeader.ts';
 import { createDocumentRecordsPdf } from '../src/pages/Admin/Register/Staff/documentRecordsPdf.ts';
 import { createTrainingRecordsPdf } from '../src/pages/Admin/Register/Staff/trainingRecordsPdf.ts';
@@ -62,6 +63,42 @@ test('long fire service names fit between the page margins and logo', () => {
     const width = doc.internal.pageSize.getWidth();
     const logoWidth = orientation === 'portrait' ? Math.min(50 * 0.7, width * 0.18) : 50;
     assert.ok(renderedWidth > 0 && renderedWidth <= width - 2 * (14 + logoWidth + 3) + 0.001);
+  }
+});
+
+test('an optional raised header stays centered on every page without changing defaults', async () => {
+  setActiveApplicationHeaderName({ departmentName: 'North Fire Service', departmentType: 'Airport Rescue & Firefighting Services' });
+  try {
+    const data = { departmentName: '', reportTitle: 'Daily Duty Roster Report - Blue Shift', summaryText: 'Roster', currentUser };
+    for (const offset of [0, -8]) {
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const setup = setupVFHStandardPDF({ doc, data, headerOffsetY: offset });
+      autoTable(doc, {
+        ...setup.tableConfig,
+        startY: 46 + offset,
+        margin: { top: 46 + offset, right: 10, bottom: 30, left: 10 },
+        head: [['Vehicle', 'Staff']],
+        body: Array.from({ length: 100 }, (_, index) => [`F${index}`, 'Crew'])
+      });
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(doc.output('arraybuffer')), useSystemFonts: true }).promise;
+      try {
+        assert.ok(pdf.numPages > 1);
+        for (let number = 1; number <= pdf.numPages; number++) {
+          const page = await pdf.getPage(number);
+          const items = (await page.getTextContent()).items;
+          for (const [label, expectedY] of [['North Fire Service', 22 + offset], ['Airport Rescue & Firefighting Services', 30 + offset], [data.reportTitle, 40 + offset]]) {
+            const item = items.find(value => value.str === label);
+            assert.ok(item, `Missing ${label} on page ${number}`);
+            assert.ok(Math.abs(item.transform[4] + item.width / 2 - page.view[2] / 2) < 1, `${label} is not centered`);
+            assert.ok(Math.abs((page.view[3] - item.transform[5]) * 25.4 / 72 - expectedY) < 0.1, `${label} has an unexpected vertical position`);
+          }
+        }
+      } finally {
+        await pdf.destroy();
+      }
+    }
+  } finally {
+    setActiveApplicationHeaderName({ departmentName: '' });
   }
 });
 

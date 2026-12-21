@@ -232,7 +232,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [profileLoading, setProfileLoading] = useState(false);
   const profileLoadingRef = useRef(false);
 
   // Function to load user profile
@@ -243,7 +242,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     try {
       profileLoadingRef.current = true;
-      setProfileLoading(true);
       const profile = await profileService.getUserProfile();
       if (profile) {
         setUserProfile(profile);
@@ -292,7 +290,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setUserProfile(fallbackProfile);
     } finally {
       profileLoadingRef.current = false;
-      setProfileLoading(false);
     }
   }, []);
 
@@ -438,7 +435,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     user,
     session,
     userProfile,
-    loading: loading || profileLoading,
+    loading,
     signIn,
     signUpUser,
     signOut: handleSignOut,

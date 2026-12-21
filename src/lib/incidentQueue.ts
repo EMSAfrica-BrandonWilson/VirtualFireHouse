@@ -1,4 +1,5 @@
 import { formatIncidentTagFromEntry } from './utils';
+import { DELAY_RESPONSE_REASON } from './incidentCancellation';
 
 export interface EdobIncidentEntry {
   id: number | string;
@@ -30,6 +31,10 @@ export interface IncidentNumberRecord {
   incident_number: string;
 }
 
+export interface IncidentCancellationRecord extends IncidentNumberRecord {
+  cancel_reason: string;
+}
+
 const normalized = (value: string | null | undefined) => (value || '').trim().toLowerCase();
 const isEmergency = (value: string | null | undefined) => /^emergenc(?:y|ies)(?:\s+incidents?)?$/.test(normalized(value));
 
@@ -47,13 +52,13 @@ export function buildIncidentGroups(
   types: IncidentTypeClassification[],
   calls: IncidentSummary[],
   completions: IncidentNumberRecord[],
-  cancellations: IncidentNumberRecord[]
+  cancellations: IncidentCancellationRecord[]
 ) {
   const emergencyTypes = new Set(types.filter(type => isEmergency(type.incident_types))
     .flatMap(type => [normalized(type.name), normalized(type.display_name)]).filter(Boolean));
   const callsByNumber = new Map(calls.map(call => [call.incident_number, call]));
   const completed = new Set(completions.map(item => item.incident_number));
-  const cancelled = new Set(cancellations.map(item => item.incident_number));
+  const cancelled = new Set(cancellations.filter(item => item.cancel_reason !== DELAY_RESPONSE_REASON).map(item => item.incident_number));
   const emergencyNumbers = new Set<string>();
   const displayNumbers = new Map<string, string>();
   const toDispatch: IncidentSummary[] = [];
