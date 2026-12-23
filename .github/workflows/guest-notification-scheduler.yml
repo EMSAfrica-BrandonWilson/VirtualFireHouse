@@ -1,0 +1,30 @@
+name: Guest notification scheduler
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guest-notification-scheduler
+  cancel-in-progress: false
+
+jobs:
+  invoke-worker:
+    if: vars.GUEST_NOTIFICATION_SCHEDULER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check out workflow code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Invoke one bounded outbox delivery
+        env:
+          GUEST_NOTIFICATION_PROJECT_URL: ${{ vars.GUEST_NOTIFICATION_PROJECT_URL }}
+          GUEST_NOTIFICATION_ANON_KEY: ${{ vars.GUEST_NOTIFICATION_ANON_KEY }}
+          GUEST_NOTIFICATION_SCHEDULER_SECRET: ${{ secrets.GUEST_NOTIFICATION_SCHEDULER_SECRET }}
+        run: node scripts/run-guest-notification-scheduler.mjs
