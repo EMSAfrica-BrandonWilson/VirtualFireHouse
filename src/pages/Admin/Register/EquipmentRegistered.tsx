@@ -2,6 +2,8 @@ import React, { useEffect, useState , useCallback} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { supabase } from '../../../lib/supabase';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import { formatSupabaseError } from '../../../lib/utils';
 import { usePageImage } from '../../../hooks/usePageImage';
 import '../../../components/UI/EquipmentOptionsModal';
@@ -410,6 +412,10 @@ interface Equipment {
 
 
 export const EquipmentRegistered: React.FC = () => {
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = React.useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const navigate = useNavigate();
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('register-equipment', '/images/Equipment.png');
   const [_formEnabled, _setFormEnabled] = useState(false);
@@ -451,6 +457,13 @@ export const EquipmentRegistered: React.FC = () => {
 
   const [isEditing, _setIsEditing] = useState(false);
   const [editingEquipmentId, _setEditingEquipmentId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (readOnly) {
+      setDeleteModalOpen(false);
+      setDeleteTarget(null);
+    }
+  }, [readOnly]);
 
   const { dropdowns } = useEquipmentDropdowns();
 
@@ -575,6 +588,7 @@ export const EquipmentRegistered: React.FC = () => {
   
 
   const handleEdit = (equipment: Equipment) => {
+    if (readOnlyRef.current) return;
     // Persist selected equipment and navigate to the edit form page
     try {
       sessionStorage.setItem('editing_equipment', JSON.stringify(equipment));
@@ -584,6 +598,7 @@ export const EquipmentRegistered: React.FC = () => {
 
   // Perform deletion
   const performDelete = async (equipmentId: string, _equipmentName: string) => {
+    if (readOnlyRef.current) return;
     setError('');
     setSuccess('');
     setDeleteLoading(true);
@@ -604,6 +619,7 @@ export const EquipmentRegistered: React.FC = () => {
   };
 
   const openDeleteModal = (equipment: Equipment) => {
+    if (readOnlyRef.current) return;
     setDeleteTarget({ id: equipment.id, name: equipment.equipment_name });
     setDeleteModalOpen(true);
   };
@@ -614,7 +630,7 @@ export const EquipmentRegistered: React.FC = () => {
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (readOnlyRef.current || !deleteTarget) return;
     await performDelete(deleteTarget.id, deleteTarget.name);
     closeDeleteModal();
   };
@@ -638,6 +654,7 @@ export const EquipmentRegistered: React.FC = () => {
   const [backfillResult, setBackfillResult] = useState<any | null>(null);
 
   const invokeBackfill = async (dryRun: boolean) => {
+    if (readOnlyRef.current) return;
     setBackfillError('');
     setBackfillLoading(true);
     try {
@@ -707,7 +724,7 @@ export const EquipmentRegistered: React.FC = () => {
 
       {/* Equipment List Section */}
       <EquipmentListSection>
-        {(isAdmin || isSystemAdmin) && !adminLoading && (
+        {!readOnly && (isAdmin || isSystemAdmin) && !adminLoading && (
           <AdminPanel>
             <PanelTitle>Backfill IDs for equipment_registry</PanelTitle>
             <p style={{ margin: 0, fontSize: '13px', color: '#555' }}>
@@ -791,10 +808,10 @@ export const EquipmentRegistered: React.FC = () => {
                   <TableCell>{eq.condition_status || '-'}</TableCell>
                   <TableCell>{eq.location_department_name || '-'}</TableCell>
                   <ActionCell>
-                    <ActionsContainer>
+                    {!readOnly && <ActionsContainer>
                       <ActionButton $variant="edit" onClick={() => handleEdit(eq)}>Edit</ActionButton>
                       <ActionButton $variant="delete" onClick={() => openDeleteModal(eq)}>Delete</ActionButton>
-                    </ActionsContainer>
+                    </ActionsContainer>}
                   </ActionCell>
                 </TableRow>
               ))}
@@ -805,7 +822,7 @@ export const EquipmentRegistered: React.FC = () => {
             <PaginationInfo>Page {currentPage} of {totalPages}</PaginationInfo>
             <PaginationButton onClick={goToNextPage} disabled={currentPage >= totalPages}>Next</PaginationButton>
           </PaginationContainer>
-          {deleteModalOpen && (
+          {!readOnly && deleteModalOpen && (
             <ModalBackdrop onClick={closeDeleteModal}>
               <ModalContentBox onClick={(e) => e.stopPropagation()}>
                 <ModalTitle>Delete Equipment</ModalTitle>

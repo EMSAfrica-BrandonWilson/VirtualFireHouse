@@ -53,3 +53,8 @@ entrypoint = "./functions/setup-storage-policies/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/setup-storage-policies/*.html" ]
+
+[functions.guest-registration-notifications]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/guest-registration-notifications/index.ts"

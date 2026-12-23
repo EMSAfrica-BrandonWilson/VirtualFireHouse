@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0"
+import { checkRequestAccess } from '../_shared/request-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -24,6 +25,10 @@ serve(async (req) => {
     });
 
     const { action, date, assignments } = await req.json();
+    const access = await checkRequestAccess(req, supabaseUrl, supabaseServiceRoleKey, action === 'get' ? 'read' : 'write');
+    if ('message' in access) return new Response(JSON.stringify({ error: { message: access.message } }), {
+      status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
     console.log(`Vehicle assignments CRUD - Action: ${action}, Date: ${date}, Assignments count: ${assignments?.length || 0}`);
 
     // Get the authenticated user

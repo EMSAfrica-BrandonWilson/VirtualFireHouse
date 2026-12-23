@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { checkRequestAccess } from '../_shared/request-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -18,6 +19,10 @@ serve(async (req) => {
     // Initialize Supabase client
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const access = await checkRequestAccess(req, supabaseUrl, supabaseServiceKey, 'read');
+    if ('message' in access) return new Response(JSON.stringify({ error: { message: access.message } }), {
+      status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     if (req.method === 'GET') {

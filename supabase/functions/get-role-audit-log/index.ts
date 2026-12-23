@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -18,6 +20,17 @@ Deno.serve(async (req: Request) => {
 
         if (!serviceRoleKey || !supabaseUrl) {
             throw new Error('Supabase configuration missing');
+        }
+        const access = await checkRequestAccess(req, supabaseUrl, serviceRoleKey, 'write');
+        if ('message' in access) {
+            return new Response(JSON.stringify({ error: access.message }), {
+                status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
+        }
+        if (access.role !== 'system_admin') {
+            return new Response(JSON.stringify({ error: 'Access denied: Only system administrators can view audit logs' }), {
+                status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
         }
 
         // Get user from auth header
@@ -62,17 +75,26 @@ Deno.serve(async (req: Request) => {
             throw new Error('Access denied: Only system administrators can view audit logs');
         }
 
-        // Get query parameters
+        // Support both query parameters and the existing POST-based client.
         const url = new URL(req.url);
-        const limit = parseInt(url.searchParams.get('limit') || '50');
-        const offset = parseInt(url.searchParams.get('offset') || '0');
-        const targetUserId = url.searchParams.get('target_user_id');
+        const body: unknown = req.method === 'POST' ? await req.json().catch(() => null) : null;
+        const requestData = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+        const rawLimit = requestData.limit ?? url.searchParams.get('limit') ?? '50';
+        const rawOffset = requestData.offset ?? url.searchParams.get('offset') ?? '0';
+        const parsedLimit = Number.parseInt(String(rawLimit), 10);
+        const parsedOffset = Number.parseInt(String(rawOffset), 10);
+        const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 50;
+        const offset = Number.isFinite(parsedOffset) ? Math.max(parsedOffset, 0) : 0;
+        const requestedTarget = requestData.targetUserId ?? url.searchParams.get('target_user_id');
+        const targetUserId = typeof requestedTarget === 'string'
+            && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedTarget)
+            ? requestedTarget : null;
 
         // Build audit log query
         let auditQuery = `select=*,assigned_by:assigned_by_user_id(*),target_user:target_user_id(*)&order=assigned_at.desc&limit=${limit}&offset=${offset}`;
-        
+
         if (targetUserId) {
-            auditQuery += `&target_user_id=eq.${targetUserId}`;
+            auditQuery += `&target_user_id=eq.${encodeURIComponent(targetUserId)}`;
         }
 
         // Get role assignment audit log

@@ -23,7 +23,7 @@ test('creation assigns the authoritative role using the caller session', async (
   const fetcher: typeof fetch = async (url, init) => {
     requests.push({ url: String(url), init });
     if (requests.length === 1) return json({ id: adminId });
-    if (requests.length === 2) return json([{ id: 1 }]);
+    if (requests.length === 2) return json([{ role_name: 'system_admin' }]);
     if (requests.length === 3) return json({ id: targetId });
     return json('administrator');
   };
@@ -40,7 +40,7 @@ test('failed role assignment deletes the newly created user and reports cleanup 
     const fetcher: typeof fetch = async (_url, init) => {
       calls++;
       if (calls === 1) return json({ id: adminId });
-      if (calls === 2) return json([{ id: 1 }]);
+      if (calls === 2) return json([{ role_name: 'system_admin' }]);
       if (calls === 3) return json({ id: targetId });
       if (calls === 4) return json({ message: 'role rejected' }, 403);
       assert.equal(init?.method, 'DELETE');
@@ -59,13 +59,13 @@ test('edits omit role and preserve password unless provided', async () => {
   const fetcher: typeof fetch = async (_url, init) => {
     calls.push(init ?? {});
     if (calls.length === 1) return json({ id: adminId });
-    if (calls.length === 2) return json([{ id: 1 }]);
+    if (calls.length === 2) return json([{ role_name: 'system_admin' }]);
     return json({ id: targetId });
   };
   const result = await handleAccountRequest(input({ action: 'update', userId: targetId, email: 'changed@example.invalid' }), config, fetcher);
   assert.equal(result.status, 200);
   assert.deepEqual(JSON.parse(String(calls[2].body)), { email: 'changed@example.invalid' });
-  const invalid = await handleAccountRequest(input({ action: 'update', userId: targetId, email: 'changed@example.invalid', role: 'system_admin' }), config, async (url) => String(url).includes('/auth/v1/user') ? json({ id: adminId }) : json([{ id: 1 }]));
+  const invalid = await handleAccountRequest(input({ action: 'update', userId: targetId, email: 'changed@example.invalid', role: 'system_admin' }), config, async (url) => String(url).includes('/auth/v1/user') ? json({ id: adminId }) : json([{ role_name: 'system_admin' }]));
   assert.equal(invalid.status, 400);
 });
 
@@ -74,7 +74,7 @@ test('self-deletion is rejected and referenced-account errors are surfaced', asy
   const fetcher: typeof fetch = async () => {
     calls++;
     if (calls === 1) return json({ id: adminId });
-    if (calls === 2) return json([{ id: 1 }]);
+    if (calls === 2) return json([{ role_name: 'system_admin' }]);
     return json({ message: 'Database error deleting user' }, 500);
   };
   const self = await handleAccountRequest(input({ action: 'delete', userId: adminId }), config, fetcher);
@@ -91,7 +91,7 @@ test('valid deletion uses the admin API and invalid roles never create users', a
   const fetcher: typeof fetch = async (url, init) => {
     calls++;
     if (calls === 1) return json({ id: adminId });
-    if (calls === 2) return json([{ id: 1 }]);
+    if (calls === 2) return json([{ role_name: 'system_admin' }]);
     assert.match(String(url), new RegExp(`/auth/v1/admin/users/${targetId}$`));
     assert.equal(init?.method, 'DELETE');
     return json({});

@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { formatSupabaseError } from '../../../lib/utils';
 import { usePageImage } from '../../../hooks/usePageImage';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import EquipmentOptionsModal from '../../../components/UI/EquipmentOptionsModal';
 import { useEquipmentDropdowns, resolveOptionLabel, primeEquipmentDropdowns } from '../../../hooks/useDropdownCache';
 import type { EquipmentType, ModelMake, Manufacturer, LocationDepartment } from '../../../hooks/useDropdownCache';
@@ -373,6 +375,10 @@ const CONDITION_STATUS_OPTIONS = [
 ];
 
 export const Equipment: React.FC = () => {
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = React.useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const [formEnabled, setFormEnabled] = useState(false);
   const [optionsModalOpen, setOptionsModalOpen] = useState(false);
   const [optionsModalType, setOptionsModalType] = useState<'equipment_types' | 'model_makes' | 'manufacturers' | 'location_departments' | 'equipment_categories'>('equipment_types');
@@ -415,6 +421,15 @@ export const Equipment: React.FC = () => {
   const [editingEquipmentId, setEditingEquipmentId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (readOnly) {
+      setOptionsModalOpen(false);
+      setFormEnabled(false);
+      setIsEditing(false);
+      setEditingEquipmentId(null);
+    }
+  }, [readOnly]);
+
+  useEffect(() => {
     if (dropdowns) {
       setEquipmentTypes(dropdowns.equipment_types || []);
       setModelMakes(dropdowns.model_makes || []);
@@ -425,6 +440,7 @@ export const Equipment: React.FC = () => {
 
   // Hydrate edit mode when coming from Registered list page
   useEffect(() => {
+    if (readOnly) return;
     try {
       const raw = sessionStorage.getItem('editing_equipment');
       if (raw) {
@@ -450,7 +466,7 @@ export const Equipment: React.FC = () => {
         sessionStorage.removeItem('editing_equipment');
       }
     } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, []);
+  }, [readOnly]);
 
   const loadDropdowns = async () => {
     setDropdownsLoading(true);
@@ -598,6 +614,7 @@ export const Equipment: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnlyRef.current) return;
     
     if (!validateForm()) {
       setError('Please fix the validation errors above');
@@ -654,6 +671,7 @@ export const Equipment: React.FC = () => {
         }
       }
 
+      if (readOnlyRef.current) return;
       if (isEditing && editingEquipmentId) {
         const { error } = await supabase
           .from('02_admin_register_fd80_equipment')
@@ -765,7 +783,7 @@ export const Equipment: React.FC = () => {
         </div>
       </Section>
       {/* Equipment Registration Form */}
-      <FormSection>
+      {readOnly ? <p role="status">Read-only access: equipment registration is unavailable.</p> : <FormSection>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <SubTitle>{isEditing ? 'Update Equipment Information' : 'Equipment Registration Form'}</SubTitle>
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -945,10 +963,10 @@ export const Equipment: React.FC = () => {
             )}
           </div>
         </form>
-      </FormSection>
+      </FormSection>}
       {/* Options Modal for managing dropdown items */}
       <EquipmentOptionsModal
-        isOpen={optionsModalOpen}
+        isOpen={!readOnly && optionsModalOpen}
         type={optionsModalType as any}
         onClose={() => setOptionsModalOpen(false)}
         onOptionsUpdate={() => { loadDropdowns(); loadCategories(); }}

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import styled from 'styled-components';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { supabase } from '../../lib/supabase';
 import { callTakingDraftKey, clearIncidentDrafts } from '../../lib/incidentDrafts';
 import { DELAY_RESPONSE_REASON } from '../../lib/incidentCancellation';
@@ -212,7 +214,58 @@ const InlineFormGrid = styled.div`
 
 
 
+const callFields = [
+  ['incident_date', 'Incident Date'], ['incident_time', 'Incident Time'], ['shift_on_duty', 'Shift on Duty'],
+  ['call_taker_name', 'Call Taker'], ['caller_name', 'Caller Name'], ['caller_number', 'Caller Number'],
+  ['second_caller_name', '2nd Caller Name'], ['second_caller_number', '2nd Caller Number'],
+  ['incident_category', 'Incident Category'], ['incident_sub_category', 'Incident Sub-Category'],
+  ['street_no', 'Street No'], ['street_name', 'Street Name'], ['suburb', 'Suburb']
+] as const;
+
+const GuestCallTaking: React.FC<{ canRead: boolean; incidentNumber: string }> = ({ canRead, incidentNumber }) => {
+  const navigate = useNavigate();
+  const [result, setResult] = useState<{ incidentNumber: string; row: Record<string, string | null> | null; error: boolean } | null>(null);
+  React.useEffect(() => {
+    if (!canRead || !incidentNumber) return;
+    let active = true;
+    setResult(null);
+    (async () => {
+      const { data, error } = await supabase.from('03_ecc_03_01_Incident_Call_Taking')
+        .select('incident_number,incident_date,incident_time,shift_on_duty,call_taker_name,caller_name,caller_number,second_caller_name,second_caller_number,incident_category,incident_sub_category,street_no,street_name,suburb').eq('incident_number', incidentNumber).maybeSingle();
+      if (error) throw error;
+      if (data && (data.incident_number !== incidentNumber || callFields.some(([key]) => data[key] !== null && typeof data[key] !== 'string'))) throw new Error('Invalid call-taking record');
+      if (active) setResult({ incidentNumber, row: data, error: false });
+    })().catch(() => { if (active) setResult({ incidentNumber, row: null, error: true }); });
+    return () => { active = false; };
+  }, [canRead, incidentNumber]);
+  return <MainContent aria-label="Main content"><Section><IncidentTitleRow incidentNumber={canRead ? incidentNumber : ''}><Title>Incident Call Taking</Title></IncidentTitleRow><Divider />
+    {!canRead ? <p role="status">Checking read-only access...</p> : !incidentNumber ? <p>Select an incident to view its call details.</p> : !result || result.incidentNumber !== incidentNumber ? <p role="status">Loading call details...</p> : result.error ? <p role="alert">Unable to load call details. Please try again later.</p> : !result.row ? <p>No saved call details for this incident.</p> : <dl>{callFields.map(([key, label]) => <div key={key}><dt><strong>{label}</strong></dt><dd>{result.row?.[key] || 'Not recorded'}</dd></div>)}</dl>}
+    {canRead && incidentNumber && <DispatchButton type="button" onClick={() => navigate('/control/emergency-incident-logging/dispatching')}>View Incident Dispatching</DispatchButton>}
+  </Section></MainContent>;
+};
+
 export const IncidentCallTaking: React.FC = () => {
+  const { role, loading, error } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, loading, error);
+  const access = React.useRef({ readOnly, epoch: 0 });
+  if (access.current.readOnly !== readOnly) access.current.epoch += 1;
+  access.current.readOnly = readOnly;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const canRead = role === 'guest' && !loading && !error;
+  const selected = location.state?.selectedIncident?.incidentNumber;
+  const incidentNumber = typeof selected === 'string' && selected ? selected : localStorage.getItem('vfh_current_incident_number') || '';
+  React.useEffect(() => {
+    if (canRead && typeof selected === 'string' && selected) {
+      localStorage.setItem('vfh_current_incident_number', selected);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [canRead, selected, location.pathname, navigate]);
+  if (readOnly) return <GuestCallTaking key={canRead ? incidentNumber : 'unresolved'} canRead={canRead} incidentNumber={incidentNumber} />;
+  return <CallTakingEditor access={access} />;
+};
+
+const CallTakingEditor: React.FC<{ access: React.MutableRefObject<{ readOnly: boolean; epoch: number }> }> = ({ access }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { imageUrl, loading: imageLoading } = usePageImage('incident-call-taking', '/images/ControlRoom.png');
@@ -326,7 +379,8 @@ export const IncidentCallTaking: React.FC = () => {
   };
 
   const dispatchIncident = async () => {
-    if (dispatching) return;
+    if (dispatching || access.current.readOnly) return;
+    const epoch = access.current.epoch;
     const requiredFields = [formData.incidentNumber, formData.incidentDate, formData.incidentTime, formData.shiftOnDuty, formData.callTaker, formData.callName, formData.callerNumber, formData.incidentCategory, formData.streetName, formData.suburb];
     if (requiredFields.some((value) => !value || !String(value).trim())) {
       alert('Complete all required call-taking fields before dispatching the incident.');
@@ -356,6 +410,7 @@ export const IncidentCallTaking: React.FC = () => {
         .from('03_ecc_03_01_Incident_Call_Taking')
         .insert([payload]);
 
+      if (access.current.readOnly || epoch !== access.current.epoch) return;
       if (error) {
         alert(`Failed to save incident: ${error.message}`);
         return;
@@ -367,7 +422,7 @@ export const IncidentCallTaking: React.FC = () => {
       window.dispatchEvent(new Event('vfh-incident-status-changed'));
       navigate('/control/emergency-incident-logging/dispatching');
     } catch (e: any) {
-      alert(`Unexpected error saving incident: ${e?.message || e}`);
+      if (!access.current.readOnly && epoch === access.current.epoch) alert(`Unexpected error saving incident: ${e?.message || e}`);
     } finally {
       setDispatching(false);
     }
@@ -502,7 +557,8 @@ export const IncidentCallTaking: React.FC = () => {
   
   const confirmCancellation = async () => {
     const inc = formData.incidentNumber || localStorage.getItem('vfh_current_incident_number') || '';
-    if (!inc || !cancelReason || cancelling) return;
+    if (!inc || !cancelReason || cancelling || access.current.readOnly) return;
+    const epoch = access.current.epoch;
     setCancelling(true);
     try {
       const payload = {
@@ -515,6 +571,7 @@ export const IncidentCallTaking: React.FC = () => {
       const { error } = await supabase
         .from('03_ecc_03_05_Incident_Cancellations')
         .insert([payload]);
+      if (access.current.readOnly || epoch !== access.current.epoch) return;
       if (error) {
         alert(`Failed to record incident decision: ${error.message}`);
         return;
@@ -548,7 +605,7 @@ export const IncidentCallTaking: React.FC = () => {
       }
       alert('Incident cancelled and recorded');
     } catch (error) {
-      alert(`Unexpected error recording cancellation: ${error instanceof Error ? error.message : String(error)}`);
+      if (!access.current.readOnly && epoch === access.current.epoch) alert(`Unexpected error recording cancellation: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setCancelling(false);
     }

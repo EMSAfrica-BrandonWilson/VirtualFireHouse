@@ -3,6 +3,8 @@ import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { supabase, isSupabaseFallback } from '../../../lib/supabase';
 import { usePageImage } from '../../../hooks/usePageImage';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import VehicleOptionsModal from '../../../components/UI/VehicleOptionsModal';
 
 const MainContent = styled.main`
@@ -360,6 +362,10 @@ declare const __VITE_SUPABASE_URL__: string;
 declare const __VITE_SUPABASE_ANON_KEY__: string;
 
 export const VehicleEnhanced: React.FC = () => {
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = React.useRef(readOnly);
+  readOnlyRef.current = readOnly;
   useNavigate();
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('register-vehicles', '/images/FireEngine.png');
 
@@ -470,6 +476,16 @@ export const VehicleEnhanced: React.FC = () => {
   const [successModalMessage, setSuccessModalMessage] = useState('');
   const [dupModalOpen, setDupModalOpen] = useState(false);
   const [dupMessages, setDupMessages] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (readOnly) {
+      setOptionsModalOpen(false);
+      setConfirmOpen(false);
+      setFormLocked(true);
+      setIsEditing(false);
+      setEditingVehicleId(null);
+    }
+  }, [readOnly]);
 
   // Normalize DB/ISO date strings for HTML date input (expects YYYY-MM-DD)
   const formatDateForInput = (value: string | null | undefined): string => {
@@ -1078,6 +1094,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
         reader.readAsDataURL(file);
       });
 
+      if (readOnlyRef.current) throw new Error('Read-only access');
       const { data, error } = await supabase.functions.invoke('vehicle-image-upload', {
         body: {
           imageData: base64Data,
@@ -1162,6 +1179,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnlyRef.current) return;
 
     if (!validateForm()) {
       setError('Please fix the validation errors above');
@@ -1187,6 +1205,8 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
         return;
       }
 
+      if (readOnlyRef.current) return;
+
       // Upload image if new file selected
       if (vehicleData.vehiclePicture) {
         imageUrl = await uploadImage(vehicleData.vehiclePicture);
@@ -1208,6 +1228,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
         vehicle_picture_url: imageUrl || null
       };
       
+      if (readOnlyRef.current) return;
       if (isEditing) {
         if (!editingVehicleId) {
           throw new Error('No vehicle selected to update.');
@@ -1385,7 +1406,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
 
   return (
     <MainContent aria-label="Main content">
-      {confirmOpen && (
+      {!readOnly && confirmOpen && (
         <ModalOverlay>
           <ModalBox>
             <div style={{ fontSize: '16px', fontWeight: 600, marginBottom: '8px' }}>
@@ -1531,7 +1552,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
       </Section>
 
       {/* Vehicle Registration Form */}
-      <FormSection>
+      {readOnly ? <p role="status">Read-only access: vehicle registration is unavailable.</p> : <FormSection>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <SubTitle style={{ margin: 0 }}>
             {isEditing ? 'Update Vehicle Information' : 'Vehicle Registration Form'}
@@ -1801,7 +1822,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
             </SubmitButton>
           </div>
         </form>
-      </FormSection>
+      </FormSection>}
 
       {successModalOpen && (
         <ModalOverlay>
@@ -1835,7 +1856,7 @@ const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectEle
 
       {/* Registered Vehicles section moved to its own page */}
       <VehicleOptionsModal
-        isOpen={optionsModalOpen}
+        isOpen={!readOnly && optionsModalOpen}
         type={optionsType}
         onClose={() => setOptionsModalOpen(false)}
         onOptionsUpdate={handleOptionsUpdate}

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { useLocation } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import { formatSupabaseError } from '../../../lib/utils';
 
 import { usePageImage } from '../../../hooks/usePageImage';
@@ -360,6 +362,10 @@ interface FormData {
 }
 
 export const EquipmentDropdownManagement: React.FC = () => {
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = React.useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const { imageUrl, loading: imageLoading } = usePageImage('register-equipment-dropdown', '/images/Equipment.png');
   const location = useLocation();
   
@@ -379,6 +385,14 @@ export const EquipmentDropdownManagement: React.FC = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    if (readOnly) {
+      setIsEditing(false);
+      setEditingId(null);
+      setFormData({ name: '', description: '' });
+    }
+  }, [readOnly]);
 
   // Load data on component mount and tab change
   useEffect(() => {
@@ -419,6 +433,7 @@ export const EquipmentDropdownManagement: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnlyRef.current) return;
     
     if (!formData.name.trim()) {
       setError('Name is required');
@@ -481,10 +496,12 @@ export const EquipmentDropdownManagement: React.FC = () => {
   };
 
   const handleDelete = async (id: number, name: string) => {
+    if (readOnlyRef.current) return;
     if (!confirm(`Are you sure you want to delete "${name}"?`)) {
       return;
     }
 
+    if (readOnlyRef.current) return;
     setDeletingIds(prev => new Set(prev).add(id));
     setError('');
     setSuccess('');
@@ -517,6 +534,7 @@ export const EquipmentDropdownManagement: React.FC = () => {
   };
 
   const handleToggleActive = async (id: number, currentActive: boolean, name: string) => {
+    if (readOnlyRef.current) return;
     setError('');
     setSuccess('');
 
@@ -647,7 +665,7 @@ export const EquipmentDropdownManagement: React.FC = () => {
           {success && <SuccessMessage>{success}</SuccessMessage>}
 
           {/* Form */}
-          <form onSubmit={handleSubmit}>
+          {!readOnly && <form onSubmit={handleSubmit}>
             <FormRow>
               <FormColumn $flex="2">
                 <Label htmlFor="name">{getSingularName()} Name *</Label>
@@ -675,7 +693,7 @@ export const EquipmentDropdownManagement: React.FC = () => {
                 </div>
               </FormColumn>
             </FormRow>
-          </form>
+          </form>}
 
           {/* Data Table */}
           {getCurrentData().length > 0 ? (
@@ -693,18 +711,19 @@ export const EquipmentDropdownManagement: React.FC = () => {
                   <tr key={item.id}>
                     <td><strong>{item.name}</strong></td>
                     <td>
-                      <ToggleButton
+                      {readOnly ? (item.active ? 'Active' : 'Inactive') : <ToggleButton
                         $active={item.active}
                         onClick={() => handleToggleActive(item.id, item.active, item.name)}
                         disabled={loading}
                       >
                         {item.active ? 'Active' : 'Inactive'}
-                      </ToggleButton>
+                      </ToggleButton>}
                     </td>
                     <td>
                       <small>{new Date(item.created_at).toLocaleDateString()}</small>
                     </td>
                     <td>
+                      {!readOnly && <>
                       <EditButton
                         onClick={() => handleEdit(item)}
                         disabled={loading || isEditing}
@@ -717,6 +736,7 @@ export const EquipmentDropdownManagement: React.FC = () => {
                       >
                         {deletingIds.has(item.id) ? 'Deleting...' : 'Delete'}
                       </DeleteButton>
+                      </>}
                     </td>
                   </tr>
                 ))}

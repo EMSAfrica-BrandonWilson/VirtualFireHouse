@@ -29,7 +29,7 @@ test('all incident pages render a consistent incident header', { skip: !browser,
       },
       load(id) {
         if (id === '\0incident-test-image') return 'export const usePageImage = () => ({ imageUrl: null, loading: false });';
-        if (id === '\0incident-test-auth') return 'export const useAuth = () => ({ user: null, profile: null });';
+        if (id === '\0incident-test-auth') return 'export const useAuth = () => ({ user: { id: "test-user" }, session: { access_token: "test-token" }, accountRole: "system_admin", accountRoleLoading: false, accountRoleRefreshing: false, accountRoleError: null, loading: false, profile: null, getDisplayName: () => "Test" });';
         if (id === '\0incident-test-router') return 'const navigate = () => {}; const location = { pathname: "/control/emergency-incident-logging/call-taking", state: null }; export const useNavigate = () => navigate; export const useLocation = () => location;';
         if (id === '\0incident-test-db') return 'const q = new Proxy({}, { get(_target, key) { if (key === "then") return resolve => Promise.resolve({ data: [], error: null }).then(resolve); if (key === "maybeSingle" || key === "single") return () => Promise.resolve({ data: null, error: null }); return () => q; } }); export const supabase = { from: () => q, channel: () => q, removeChannel: () => {}, auth: { getUser: async () => ({ data: { user: null }, error: null }) } };';
       },

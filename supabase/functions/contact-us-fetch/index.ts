@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.38.4'
+import { checkRequestAccess } from '../_shared/request-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -14,39 +14,42 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const auth = req.headers.get('Authorization') || ''
     const url = Deno.env.get('SUPABASE_URL') || ''
-    const anon = Deno.env.get('SUPABASE_ANON_KEY') || ''
     const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
+    const access = await checkRequestAccess(req, url, service, 'write')
+    if ('message' in access) {
+      const code = access.status === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN'
+      return new Response(JSON.stringify({ error: { code, message: access.message } }), { status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    }
 
-    const userClient = createClient(url, anon, { global: { headers: { Authorization: auth } } })
-    const { data: authData, error: authErr } = await userClient.auth.getUser()
-    if (authErr || !authData?.user) {
+    const identityResponse = await fetch(`${url}/auth/v1/user`, {
+      headers: { apikey: service, Authorization: req.headers.get('Authorization') || '' },
+    })
+    if (!identityResponse.ok) {
       return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
-
-    const serviceClient = createClient(url, service)
-    const { data: profiles, error: profErr } = await serviceClient
-      .from('user_profiles')
-      .select('id, email, role')
-      .eq('id', authData.user.id)
-      .limit(1)
-    if (profErr || !profiles || profiles.length === 0) {
+    const identity = await identityResponse.json()
+    const profileResponse = await fetch(`${url}/rest/v1/user_profiles?id=eq.${encodeURIComponent(identity.id)}&select=id,email,role&limit=1`, {
+      headers: { apikey: service, Authorization: `Bearer ${service}` },
+    })
+    const profiles = profileResponse.ok ? await profileResponse.json() : null
+    if (!profileResponse.ok || !Array.isArray(profiles) || profiles.length === 0) {
       return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Profile not found' } }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
-    const role = String((profiles[0] as any).role || '')
+    const role = String(profiles[0].role || '')
     if (role !== 'System Administrator') {
       return new Response(JSON.stringify({ error: { code: 'FORBIDDEN', message: 'Forbidden' } }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
-    const { data: rows, error: rowsErr } = await serviceClient
-      .from('01_home_contact_us')
-      .select('id, name, email, subject, message, created_at, status')
-      .order('created_at', { ascending: false })
-    if (rowsErr) {
-      return new Response(JSON.stringify({ error: { code: 'FETCH_FAILED', message: rowsErr.message || 'Failed to fetch messages' } }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    const messagesResponse = await fetch(`${url}/rest/v1/01_home_contact_us?select=id,name,email,subject,message,created_at,status&order=created_at.desc`, {
+      headers: { apikey: service, Authorization: `Bearer ${service}` },
+    })
+    if (!messagesResponse.ok) {
+      const error = await messagesResponse.json().catch(() => null)
+      return new Response(JSON.stringify({ error: { code: 'FETCH_FAILED', message: error?.message || 'Failed to fetch messages' } }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     }
 
+    const rows = await messagesResponse.json()
     return new Response(JSON.stringify({ messages: rows || [] }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
   } catch (e) {
     return new Response(JSON.stringify({ error: { code: 'SERVER_ERROR', message: e?.message || 'Server error' } }), { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })

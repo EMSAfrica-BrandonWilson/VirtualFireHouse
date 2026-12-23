@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -18,6 +20,17 @@ Deno.serve(async (req: Request) => {
 
         if (!serviceRoleKey || !supabaseUrl) {
             throw new Error('Supabase configuration missing');
+        }
+        const access = await checkRequestAccess(req, supabaseUrl, serviceRoleKey, 'write');
+        if ('message' in access) {
+            return new Response(JSON.stringify({ error: access.message }), {
+                status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
+        }
+        if (access.role !== 'administrator' && access.role !== 'system_admin') {
+            return new Response(JSON.stringify({ error: 'Administrator privileges are required to assign roles.' }), {
+                status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
         }
 
         // Get user from auth header
@@ -49,6 +62,9 @@ Deno.serve(async (req: Request) => {
 
         if (!targetUserId || !newRole) {
             throw new Error('Target user ID and new role are required');
+        }
+        if (typeof targetUserId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUserId)) {
+            throw new Error('A valid target user ID is required');
         }
 
         // Validate role values

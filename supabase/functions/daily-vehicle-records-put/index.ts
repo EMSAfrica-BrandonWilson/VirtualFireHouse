@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -21,6 +23,16 @@ Deno.serve(async (req: Request) => {
             });
         }
 
+        const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+        const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+        const access = await checkRequestAccess(req, supabaseUrl, supabaseKey, 'write');
+        if ('message' in access) {
+            return new Response(JSON.stringify({ error: access.message }), {
+                status: access.status,
+                headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
+        }
+
         // Get request data
         const requestData = await req.json();
         const { recordDate, vehiclesData, notes } = requestData;
@@ -38,17 +50,13 @@ Deno.serve(async (req: Request) => {
             });
         }
 
-        // Get Supabase client
-        const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-        const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-        
         // Decode JWT to get user ID
         const token = authHeader.replace('Bearer ', '');
         const payload = JSON.parse(atob(token.split('.')[1]));
         const userId = payload.sub;
 
         // Check if record for this date exists
-        const checkResponse = await fetch(`${supabaseUrl}/rest/v1/daily_out_of_service_vehicles?record_date=eq.${recordDate}&select=id`, {
+        const checkResponse = await fetch(`${supabaseUrl}/rest/v1/daily_out_of_service_vehicles?record_date=eq.${encodeURIComponent(recordDate)}&select=id`, {
             method: 'GET',
             headers: {
                 'Authorization': authHeader,
@@ -77,7 +85,7 @@ Deno.serve(async (req: Request) => {
             updated_by: userId
         };
 
-        const updateResponse = await fetch(`${supabaseUrl}/rest/v1/daily_out_of_service_vehicles?record_date=eq.${recordDate}`, {
+        const updateResponse = await fetch(`${supabaseUrl}/rest/v1/daily_out_of_service_vehicles?record_date=eq.${encodeURIComponent(recordDate)}`, {
             method: 'PATCH',
             headers: {
                 'Authorization': authHeader,

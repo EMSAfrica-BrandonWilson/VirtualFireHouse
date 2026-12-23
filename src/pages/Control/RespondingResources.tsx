@@ -4,6 +4,8 @@ import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { FormActions, FormButton, FormField, FormGrid, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { supabase } from '../../lib/supabase';
 
 const MainContent = styled.main`
@@ -89,9 +91,65 @@ const ResourceLayout = styled(FormGrid)`
   select { box-sizing: border-box; }
 `;
 
+type RespondingVehicle = { station_id: string; station_name: string; vehicle_value: string; vehicle_label: string; time?: string };
+class InvalidRespondingResources extends Error {}
+
+const GuestRespondingVehicles: React.FC<{ incidentNumber: string }> = ({ incidentNumber }) => {
+  const [result, setResult] = useState<{ incidentNumber: string; vehicles: RespondingVehicle[]; error: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!incidentNumber) return;
+    let active = true;
+    setResult(null);
+    const load = async () => {
+      const { data, error } = await supabase.from('03_ecc_03_03_Responding_Resources')
+        .select('responding_vehicles').eq('incident_number', incidentNumber).maybeSingle();
+      if (error) throw error;
+      if (!data) return [];
+      if (!Array.isArray(data.responding_vehicles) || data.responding_vehicles.some((item: unknown) => {
+        if (!item || typeof item !== 'object') return true;
+        const record = item as Record<string, unknown>;
+        return typeof record.station_id !== 'string' || typeof record.station_name !== 'string'
+          || typeof record.vehicle_value !== 'string' || typeof record.vehicle_label !== 'string'
+          || (record.time !== undefined && typeof record.time !== 'string');
+      })) throw new InvalidRespondingResources('Responding resource records have an unexpected format.');
+      return data.responding_vehicles as RespondingVehicle[];
+    };
+    load().then(vehicles => { if (active) setResult({ incidentNumber, vehicles, error: null }); }).catch((error: unknown) => {
+      console.error('Failed to load responding resources:', error);
+      if (active) setResult({ incidentNumber, vehicles: [], error: error instanceof InvalidRespondingResources
+        ? 'Saved responding resources have an unexpected format.'
+        : 'Unable to load responding resources. Please try again later.' });
+    });
+    return () => { active = false; };
+  }, [incidentNumber]);
+
+  if (!incidentNumber) return <p>Select an incident to view responding resources.</p>;
+  if (!result || result.incidentNumber !== incidentNumber) return <p role="status">Loading responding resources...</p>;
+  if (result.error) return <p role="alert">{result.error}</p>;
+  return <RespondingVehicles vehicles={result.vehicles} />;
+};
+
+const RespondingVehicles: React.FC<{ vehicles: RespondingVehicle[]; onRemove?: (value: string) => void; active?: boolean }> = ({ vehicles, onRemove, active }) => (
+  vehicles.length === 0 ? <p style={{ color: '#666' }}>No responding vehicles added yet.</p> :
+    <ul style={{ display: 'grid', gap: '12px', padding: 0, margin: 0 }}>
+      {vehicles.map(rv => (
+        <li key={rv.vehicle_value} style={{ listStyle: 'none', padding: '8px', border: '1px solid #eee', borderRadius: '6px', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+          {onRemove && <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => onRemove(rv.vehicle_value)} disabled={!active}>Remove</FormButton>}
+          <div>
+            <div style={{ fontWeight: 600 }}>{rv.vehicle_label}</div>
+            <div style={{ color: '#555' }}>{rv.station_name ? `From ${rv.station_name}` : ''}{rv.station_name && rv.time ? ' \u2014 ' : ''}{rv.time ? `At ${rv.time}` : ''}</div>
+          </div>
+        </li>
+      ))}
+    </ul>
+);
+
 export const RespondingResources: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('responding-resources', '/images/ControlRoom.png');
   const navigate = useNavigate();
+  const { role, loading: roleLoading, error: roleError } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, roleLoading, roleError);
   const [isActive, setIsActive] = useState(false);
   const [activationError, setActivationError] = useState('');
   const [stationOptions, setStationOptions] = useState<{ id: string; name: string }[]>([]);
@@ -152,7 +210,7 @@ export const RespondingResources: React.FC = () => {
           if (current) setActivationError('Save the incident dispatch before assigning responding resources.');
           return;
         }
-        const saved = localStorage.getItem(`vfh_dispatched_stations:${inc}`);
+        const saved = readOnly ? null : localStorage.getItem(`vfh_dispatched_stations:${inc}`);
         const list = saved ? JSON.parse(saved) : data[0].dispatched_stations;
         if (!Array.isArray(list)) throw new Error('Invalid dispatched stations');
         const options = list.map((item: any) => ({
@@ -170,9 +228,10 @@ export const RespondingResources: React.FC = () => {
     };
     void loadDispatchedStations();
     return () => { current = false; };
-  }, [form.incidentNumber]);
+  }, [form.incidentNumber, readOnly]);
 
   useEffect(() => {
+    if (readOnly) return;
     const inc = localStorage.getItem('vfh_current_incident_number') || form.incidentNumber || '';
     if (!inc) return;
     try {
@@ -182,9 +241,10 @@ export const RespondingResources: React.FC = () => {
         if (Array.isArray(parsed)) setResponding(parsed);
       }
     } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, [form.incidentNumber]);
+  }, [form.incidentNumber, readOnly]);
 
   useEffect(() => {
+    if (readOnly) return;
     const loadInServiceVehicles = async () => {
       try {
         const today = new Date().toISOString().split('T')[0];
@@ -209,7 +269,7 @@ export const RespondingResources: React.FC = () => {
       }
     };
     loadInServiceVehicles();
-  }, []);
+  }, [readOnly]);
 
   useEffect(() => {
     const carried = localStorage.getItem('vfh_current_incident_number');
@@ -217,6 +277,7 @@ export const RespondingResources: React.FC = () => {
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    if (readOnly) return;
     const { name, value } = e.target;
     setForm(prev => {
       const next = { ...prev, [name]: value } as any;
@@ -239,6 +300,7 @@ export const RespondingResources: React.FC = () => {
   };
 
   const addRespondingVehicle = () => {
+    if (readOnly) return;
     const inc = localStorage.getItem('vfh_current_incident_number') || form.incidentNumber || '';
     if (!inc || !form.assignedStation || !form.assignedVehicle) return;
     const station = stationOptions.find(s => s.id === form.assignedStation);
@@ -260,6 +322,7 @@ export const RespondingResources: React.FC = () => {
   };
 
   const removeRespondingVehicle = (vehicleValue: string) => {
+    if (readOnly) return;
     const inc = localStorage.getItem('vfh_current_incident_number') || form.incidentNumber || '';
     const next = responding.filter(r => r.vehicle_value !== vehicleValue);
     setResponding(next);
@@ -269,6 +332,7 @@ export const RespondingResources: React.FC = () => {
   };
 
   const onDispatch = async () => {
+    if (readOnly) return;
     const inc = localStorage.getItem('vfh_current_incident_number') || form.incidentNumber || '';
     if (!inc || responding.length === 0) return;
     const payload = {
@@ -317,10 +381,11 @@ export const RespondingResources: React.FC = () => {
             </ImageColumn>
           </FlexRow>
           <FormPanel>
+            {readOnly && <p role="status">This account has read-only access to responding resources.</p>}
             {activationError && <p role="alert" style={{ color: '#dc3545' }}>{activationError}</p>}
             {!form.incidentNumber && <p>Select and dispatch an incident before assigning responding resources.</p>}
             <ResourceLayout>
-              <div aria-label="Resource fields">
+              {!readOnly && <div aria-label="Resource fields">
                 <FormSectionTitle>Resource Details</FormSectionTitle>
                 <FormField>
                 <FormLabel htmlFor="assignedStation">Responding Fire Station/s</FormLabel>
@@ -349,44 +414,17 @@ export const RespondingResources: React.FC = () => {
                 </FormSelect>
                 </FormField>
                 <FormButton type="button" onClick={addRespondingVehicle} disabled={!isActive || !form.assignedStation || !form.assignedVehicle}>Add Responding Vehicle</FormButton>
-              </div>
+              </div>}
 
             <Section aria-labelledby="responding-vehicles-title">
               <FormSectionTitle as="h3" id="responding-vehicles-title">Responding Vehicles</FormSectionTitle>
-              {responding.length === 0 ? (
-                <p style={{ color: '#666' }}>No responding vehicles added yet.</p>
-              ) : (
-                <ul style={{ display: 'grid', gap: '12px', padding: 0, margin: 0 }}>
-                  {responding.map(rv => (
-                    <li
-                      key={rv.vehicle_value}
-                      style={{
-                        listStyle: 'none',
-                        padding: '8px',
-                        border: '1px solid #eee',
-                        borderRadius: '6px',
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: '12px'
-                      }}
-                    >
-                      <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeRespondingVehicle(rv.vehicle_value)} disabled={!isActive}>Remove</FormButton>
-                      <div>
-                        <div style={{ fontWeight: 600 }}>{rv.vehicle_label}</div>
-                        <div style={{ color: '#555' }}>
-                          {rv.station_name ? `From ${rv.station_name}` : ''}
-                          {(rv.station_name && rv.time) ? ' — ' : ''}
-                          {rv.time ? `At ${rv.time}` : ''}
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {readOnly ? (role === 'guest' && !roleLoading && !roleError ? <GuestRespondingVehicles incidentNumber={form.incidentNumber} /> : null) :
+                <RespondingVehicles vehicles={responding} onRemove={removeRespondingVehicle} active={isActive} />}
             </Section>
             </ResourceLayout>
             <FormActions>
-              <FormButton type="button" onClick={onDispatch} disabled={!isActive || responding.length === 0}>Save & Continue to Incident Narrative</FormButton>
+              {readOnly ? <FormButton type="button" $variant="secondary" onClick={() => navigate('/control/emergency-incident-logging/narrative')}>View Incident Narrative</FormButton> :
+                <FormButton type="button" onClick={onDispatch} disabled={!isActive || responding.length === 0}>Save &amp; Continue to Incident Narrative</FormButton>}
             </FormActions>
           </FormPanel>
         </div>

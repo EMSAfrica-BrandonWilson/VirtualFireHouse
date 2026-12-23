@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
+import { checkWriteAccess } from "../_shared/write-access.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -26,6 +27,25 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({ error: { code: "UNAUTHORIZED", message: "Missing bearer token" } }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const access = await checkWriteAccess(
+      async () => {
+        const { data, error } = await serviceClient.auth.getUser(authHeader.slice(7));
+        return { userId: data.user?.id ?? null, error };
+      },
+      async (userId) => {
+        const { data, error } = await serviceClient.from("user_roles")
+          .select("role_name").eq("user_id", userId);
+        if (error) console.error("Failed to verify dispatch write permission", error);
+        return { roles: data?.map((row) => row.role_name) ?? null, error };
+      },
+    );
+    if ('message' in access) {
+      return new Response(
+        JSON.stringify({ error: { code: "ACCESS_DENIED", message: access.message } }),
+        { status: access.status, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 

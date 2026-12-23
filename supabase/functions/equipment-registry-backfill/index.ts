@@ -5,6 +5,7 @@
 // deno-lint-ignore-file no-explicit-any
 
 import "https://deno.land/x/dotenv@v3.2.2/load.ts";
+import { checkRequestAccess } from '../_shared/request-access.ts';
 
 interface BackfillRequestBody {
   dry_run?: boolean;
@@ -137,6 +138,9 @@ Deno.serve(async (req) => {
   if (!url || !key) {
     return err("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY env", 500);
   }
+  const access = await checkRequestAccess(req, url, key, 'write');
+  if ('message' in access) return err(access.message, access.status);
+  if (access.role !== 'administrator' && access.role !== 'system_admin') return err('Administrator access is required.', 403);
 
   const headers = {
     apikey: key,

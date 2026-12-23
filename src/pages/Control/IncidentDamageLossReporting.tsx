@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormTextarea } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { supabase } from '../../lib/supabase';
 
 const MainContent = styled.main`
@@ -114,10 +116,67 @@ const RecordItem = styled.li`
   overflow-wrap: anywhere;
 `;
 
-export const IncidentDamageLossReporting: React.FC = () => {
+type LossRow = { structure_loss: number | string | null; contents_loss: number | string | null; other_loss: number | string | null; salvage_value: number | string | null; possible_cause: string | null; area_of_origin: string | null };
+const lossColumns = ['structure_loss', 'contents_loss', 'other_loss', 'salvage_value', 'possible_cause', 'area_of_origin'] as const;
+const validLoss = (value: unknown): value is LossRow => {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return lossColumns.slice(0, 4).every(column => row[column] === null || (typeof row[column] === 'number' && Number.isFinite(row[column])) || (typeof row[column] === 'string' && row[column].trim() !== '' && Number.isFinite(Number(row[column]))))
+    && ['possible_cause', 'area_of_origin'].every(column => row[column] === null || typeof row[column] === 'string');
+};
+
+const GuestDamageLoss: React.FC<{ canRead: boolean }> = ({ canRead }) => {
   const { imageUrl, loading: imageLoading } = usePageImage('incident-damage-loss', '/images/ControlRoom.png');
   const navigate = useNavigate();
-  const [incidentNumber, setIncidentNumber] = useState('');
+  const [incidentNumber] = useState(() => localStorage.getItem('vfh_current_incident_number') || '');
+  const [result, setResult] = useState<{ records: LossRow[]; error: boolean } | null>(null);
+  useEffect(() => {
+    if (!canRead || !incidentNumber) return;
+    let active = true;
+    const load = async () => {
+      const { data, error } = await supabase.from('03_ecc_03_06_Damage_Loss_Reporting_Items')
+        .select(lossColumns.join(', ')).eq('incident_number', incidentNumber);
+      if (error) throw error;
+      const rows: unknown = data;
+      if (!Array.isArray(rows) || !rows.every(validLoss)) throw new Error('Invalid damage/loss records');
+      return rows as LossRow[];
+    };
+    load().then(records => { if (active) setResult({ records, error: false }); }).catch((error: unknown) => {
+      console.error('Failed to load damage/loss records:', error);
+      if (active) setResult({ records: [], error: true });
+    });
+    return () => { active = false; };
+  }, [canRead, incidentNumber]);
+  return <MainContent aria-label="Main content"><Section aria-labelledby="damage-loss-title">
+    <FlexRow><Column style={{ flex: '1', minWidth: '0' }}><IncidentTitleRow incidentNumber={incidentNumber}><Title id="damage-loss-title">Damage / Loss Reporting</Title></IncidentTitleRow><Divider aria-hidden="true" /><Paragraph>View property damage and loss for the incident.</Paragraph></Column>
+      <ImageColumn>{imageLoading ? <ImagePlaceholder>Loading image...</ImagePlaceholder> : imageUrl ? <HeaderImage src={imageUrl} alt="Damage / Loss Reporting" /> : <ImagePlaceholder>No image available</ImagePlaceholder>}</ImageColumn>
+    </FlexRow>
+    <FormPanel><p role="status">This account has read-only access to damage and loss records.</p>
+      {canRead && (!incidentNumber ? <p>Select an incident to view damage and loss records.</p> : !result ? <p role="status">Loading damage and loss records...</p> : result.error ? <p role="alert">Unable to load damage and loss records. Please try again later.</p> :
+        <Section aria-labelledby="guest-loss-records"><FormSectionTitle as="h3" id="guest-loss-records">Records Added</FormSectionTitle>{result.records.length ? <RecordsList>{result.records.map((record, index) => <RecordItem key={index}><div>
+          <div><strong>Structure:</strong> {record.structure_loss ?? '—'}</div><div><strong>Contents:</strong> {record.contents_loss ?? '—'}</div><div><strong>Other:</strong> {record.other_loss ?? '—'}</div><div><strong>Salvage:</strong> {record.salvage_value ?? '—'}</div>
+          <div><strong>Estimated:</strong> {(Number(record.structure_loss || 0) + Number(record.contents_loss || 0) + Number(record.other_loss || 0) - Number(record.salvage_value || 0)).toFixed(2)}</div>
+          <div><strong>Possible cause:</strong> {record.possible_cause || '—'}</div><div><strong>Area of origin:</strong> {record.area_of_origin || '—'}</div>
+        </div></RecordItem>)}</RecordsList> : <p>No saved damage or loss records.</p>}</Section>)}
+      <FormActions><FormButton type="button" $variant="secondary" onClick={() => navigate('/control/emergency-incident-logging/equipment-used')}>View Equipment Used</FormButton></FormActions>
+    </FormPanel>
+  </Section></MainContent>;
+};
+
+export const IncidentDamageLossReporting: React.FC = () => {
+  const { role, loading, error } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, loading, error);
+  const canRead = role === 'guest' && !loading && !error;
+  return readOnly ? <GuestDamageLoss key={canRead ? 'guest' : 'unresolved'} canRead={canRead} /> : <DamageLossEditor />;
+};
+
+const DamageLossEditor: React.FC = () => {
+  const { imageUrl, loading: imageLoading } = usePageImage('incident-damage-loss', '/images/ControlRoom.png');
+  const navigate = useNavigate();
+  const [incidentNumber] = useState(() => localStorage.getItem('vfh_current_incident_number') || '');
+  const [hydratedIncident, setHydratedIncident] = useState<string | null>(null);
+  const snapshotReady = useRef(false);
+  const listReady = useRef(false);
   const [structureLoss, setStructureLoss] = useState<string>('');
   const [contentsLoss, setContentsLoss] = useState<string>('');
   const [otherLoss, setOtherLoss] = useState<string>('');
@@ -135,8 +194,7 @@ export const IncidentDamageLossReporting: React.FC = () => {
   const disclaimerText = "Loss estimates provided herein are the opinion of the Fire Department based on observation at the time of inspection. They are for informational and statistical purposes only. These figures are NOT intended to represent a claim settlement amount. Final determination of loss value is the responsibility of the property owner and their insurance company.";
 
   useEffect(() => {
-    const inc = localStorage.getItem('vfh_current_incident_number') || '';
-    setIncidentNumber(inc);
+    const inc = incidentNumber;
     if (!inc) return;
     try {
       const saved = localStorage.getItem(`vfh_damage_loss:${inc}`);
@@ -155,21 +213,25 @@ export const IncidentDamageLossReporting: React.FC = () => {
         if (Array.isArray(arr)) setRecords(arr);
       }
     } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, []);
+    setHydratedIncident(inc);
+  }, [incidentNumber]);
   useEffect(() => {
-    if (!incidentNumber) return;
+    if (!incidentNumber || hydratedIncident !== incidentNumber) return;
+    if (!snapshotReady.current) { snapshotReady.current = true; return; }
     const snapshot = {
       structureLoss, contentsLoss, otherLoss, salvageValue,
       possibleCause, areaOfOrigin
     };
     try { localStorage.setItem(`vfh_damage_loss:${incidentNumber}`, JSON.stringify(snapshot)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, [incidentNumber, structureLoss, contentsLoss, otherLoss, salvageValue, possibleCause, areaOfOrigin]);
+  }, [incidentNumber, structureLoss, contentsLoss, otherLoss, salvageValue, possibleCause, areaOfOrigin, hydratedIncident]);
   useEffect(() => {
-    if (!incidentNumber) return;
+    if (!incidentNumber || hydratedIncident !== incidentNumber) return;
+    if (!listReady.current) { listReady.current = true; return; }
     try { localStorage.setItem(`vfh_damage_loss_list:${incidentNumber}`, JSON.stringify(records)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, [incidentNumber, records]);
+  }, [incidentNumber, records, hydratedIncident]);
 
   const addRecord = () => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     const rec = {
       structureLoss: structureLoss || '',
       contentsLoss: contentsLoss || '',
@@ -187,9 +249,11 @@ export const IncidentDamageLossReporting: React.FC = () => {
     setAreaOfOrigin('');
   };
   const removeRecord = (idx: number) => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     setRecords(prev => prev.filter((_, i) => i !== idx));
   };
   const handleSaveAndContinue = async () => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     try {
       if (incidentNumber) {
         const parent = { incident_number: incidentNumber };
@@ -256,7 +320,8 @@ export const IncidentDamageLossReporting: React.FC = () => {
             </ImageColumn>
           </FlexRow>
           <FormPanel>
-            <LossLayout>
+            {incidentNumber && hydratedIncident !== incidentNumber && <p role="status">Loading damage and loss draft...</p>}
+            {(!incidentNumber || hydratedIncident === incidentNumber) && <LossLayout>
               <div aria-label="Damage and loss fields">
                 <FormSectionTitle>Damage / Loss Details</FormSectionTitle>
               <FormField>
@@ -393,9 +458,9 @@ export const IncidentDamageLossReporting: React.FC = () => {
               </RecordsList>
           )}
               </Section>
-            </LossLayout>
+            </LossLayout>}
             <FormActions>
-              <FormButton type="button" onClick={handleSaveAndContinue}>Save & Continue to Equipment Used</FormButton>
+              <FormButton type="button" onClick={handleSaveAndContinue} disabled={!!incidentNumber && hydratedIncident !== incidentNumber}>Save & Continue to Equipment Used</FormButton>
             </FormActions>
           </FormPanel>
         </div>

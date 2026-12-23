@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
 import { supabase } from '../../lib/supabase';
 
 const MainContent = styled.main`
@@ -95,6 +96,8 @@ const DispatchLayout = styled(FormGrid)`
 
 export const IncidentCallDispatching: React.FC = () => {
   const navigate = useNavigate();
+  const { role, loading: roleLoading, error: roleError } = useAccountRole();
+  const readOnly = roleLoading || !!roleError || !role || role === 'guest' || role === 'pending';
   const { imageUrl, loading: imageLoading } = usePageImage('incident-call-dispatching', '/images/ControlRoom.png');
   const [isActive, setIsActive] = useState(false);
   const [activationError, setActivationError] = useState('');
@@ -154,7 +157,7 @@ export const IncidentCallDispatching: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!form.dispatcher) {
+    if (!readOnly && !form.dispatcher) {
       const override = localStorage.getItem('vfh_dispatcher_user_override');
       const callTaker = localStorage.getItem('vfh_call_taker_id') || '';
       if (override !== '1' && callTaker) {
@@ -162,7 +165,7 @@ export const IncidentCallDispatching: React.FC = () => {
         try { localStorage.setItem('vfh_dispatcher_id', callTaker); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
     }
-  }, [form.dispatcher]);
+  }, [form.dispatcher, readOnly]);
 
   useEffect(() => {
     const loadStations = async () => {
@@ -271,7 +274,7 @@ export const IncidentCallDispatching: React.FC = () => {
 
   useEffect(() => {
     const inc = form.incidentNumber;
-    if (!inc) return;
+    if (!inc || roleLoading) return;
     let active = true;
     setIsActive(false);
     setActivationError('');
@@ -289,8 +292,8 @@ export const IncidentCallDispatching: React.FC = () => {
           if (active) setActivationError('Complete and dispatch the incident from call taking before entering dispatch details.');
           return;
         }
-        const saved = localStorage.getItem(storageKey(inc));
-        const savedForm = localStorage.getItem(storageFormKey(inc));
+        const saved = readOnly ? null : localStorage.getItem(storageKey(inc));
+        const savedForm = readOnly ? null : localStorage.getItem(storageFormKey(inc));
         const parsed = saved ? JSON.parse(saved) : [];
         const parsedForm = savedForm ? JSON.parse(savedForm) : {};
         if (!Array.isArray(parsed) || !parsedForm || typeof parsedForm !== 'object' || Array.isArray(parsedForm)) {
@@ -316,9 +319,9 @@ export const IncidentCallDispatching: React.FC = () => {
           ...prev,
           ...parsedForm,
           incidentNumber: inc,
-          dispatchDate: String(row?.dispatch_date || parsedForm.dispatchDate || getDateStr()),
-          dispatchTime: String(row?.dispatch_time || parsedForm.dispatchTime || getTimeStr()),
-          dispatcher: String(row?.dispatcher_name || parsedForm.dispatcher || prev.dispatcher)
+          dispatchDate: String(row?.dispatch_date || parsedForm.dispatchDate || (readOnly ? '' : getDateStr())),
+          dispatchTime: String(row?.dispatch_time || parsedForm.dispatchTime || (readOnly ? '' : getTimeStr())),
+          dispatcher: String(row?.dispatcher_name || parsedForm.dispatcher || (readOnly ? '' : prev.dispatcher))
         }));
         setIsActive(true);
       } catch (error) {
@@ -328,20 +331,20 @@ export const IncidentCallDispatching: React.FC = () => {
     };
     void activate();
     return () => { active = false; };
-  }, [form.incidentNumber]);
+  }, [form.incidentNumber, roleLoading, readOnly]);
 
   useEffect(() => {
     const inc = form.incidentNumber;
-    if (inc && isActive) {
+    if (inc && isActive && !readOnly) {
       try {
         localStorage.setItem(storageKey(inc), JSON.stringify(dispatched));
       } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
-  }, [dispatched, form.incidentNumber, isActive]);
+  }, [dispatched, form.incidentNumber, isActive, readOnly]);
 
   useEffect(() => {
     const inc = form.incidentNumber;
-    if (inc && isActive) {
+    if (inc && isActive && !readOnly) {
       const snapshot = {
         shiftOnDuty: form.shiftOnDuty,
         dispatcher: form.dispatcher,
@@ -372,7 +375,7 @@ export const IncidentCallDispatching: React.FC = () => {
         localStorage.setItem(storageFormKey(inc), JSON.stringify(snapshot));
       } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     }
-  }, [form, isActive]);
+  }, [form, isActive, readOnly]);
 
   const getDateStr = () => {
     const d = new Date();
@@ -394,6 +397,7 @@ export const IncidentCallDispatching: React.FC = () => {
   
 
   const onDispatch = async () => {
+    if (readOnly) return;
     const dispatchedStations = dispatched.map(d => ({ station_id: d.id, station_name: d.name, dispatched_time: d.time, vehicle_call_sign: (d as any).vehicle || null }));
     const directPayload: any = {
       incident_number: form.incidentNumber,
@@ -405,13 +409,8 @@ export const IncidentCallDispatching: React.FC = () => {
     try {
       const { error } = await supabase.functions.invoke('call-dispatching-crud', { body: { action: 'upsert', ...directPayload } });
       if (error) {
-        const { error: upsertError } = await supabase
-          .from('03_ecc_03_02_Incident_Call_Dispatching')
-          .upsert([directPayload], { onConflict: 'incident_number' });
-        if (upsertError) {
-          alert(`Failed to save dispatching: ${upsertError.message}`);
-          return;
-        }
+        alert(`Failed to save dispatching: ${error.message}`);
+        return;
       }
       const inc = form.incidentNumber || '';
       if (inc) {
@@ -464,13 +463,14 @@ export const IncidentCallDispatching: React.FC = () => {
           <FormPanel>
             {activationError && <p role="alert" style={{ color: '#dc3545' }}>{activationError}</p>}
             {!form.incidentNumber && <p>Select and dispatch an incident from call taking to activate this form.</p>}
+            {readOnly && <p role="status">This account has read-only access to dispatch information.</p>}
 
           <DispatchLayout>
             <div aria-label="Dispatch fields">
               <FormSectionTitle>Dispatch Details</FormSectionTitle>
               <FormField>
                 <Label htmlFor="dispatcher" className="required">Dispatcher</Label>
-                <FormSelect id="dispatcher" name="dispatcher" value={form.dispatcher} onChange={handleChange} required disabled={!isActive}>
+                <FormSelect id="dispatcher" name="dispatcher" value={form.dispatcher} onChange={handleChange} required disabled={!isActive || readOnly}>
                   <option value="">Select Dispatcher...</option>
                   {dispatcherOptions.map(opt => (
                     <option key={opt.staff_id} value={opt.full_name}>{opt.full_name}</option>
@@ -479,7 +479,7 @@ export const IncidentCallDispatching: React.FC = () => {
               </FormField>
               <FormField>
                 <Label htmlFor="assignedStation" className="required">Responding Fire Stations</Label>
-                <FormSelect id="assignedStation" name="assignedStation" value={form.assignedStation} onChange={handleChange} disabled={!isActive} required>
+                <FormSelect id="assignedStation" name="assignedStation" value={form.assignedStation} onChange={handleChange} disabled={!isActive || readOnly} required>
                   <option value="">Select a fire station...</option>
                   {stationOptions.map(st => (
                     <option key={st.id} value={st.id}>{st.name}</option>
@@ -488,7 +488,7 @@ export const IncidentCallDispatching: React.FC = () => {
               </FormField>
               <FormField>
                 <Label htmlFor="selectedVehicleCallSign" className="required">Dispatched Vehicle</Label>
-                <FormSelect id="selectedVehicleCallSign" name="selectedVehicleCallSign" value={form.selectedVehicleCallSign} onChange={handleChange} disabled={!isActive} required>
+                <FormSelect id="selectedVehicleCallSign" name="selectedVehicleCallSign" value={form.selectedVehicleCallSign} onChange={handleChange} disabled={!isActive || readOnly} required>
                   <option value="">Select a vehicle...</option>
                   {(() => {
                     const selectedStation = stationOptions.find(s => s.id === form.assignedStation)?.name || '';
@@ -505,7 +505,7 @@ export const IncidentCallDispatching: React.FC = () => {
                 <Label htmlFor="assignedVehicle" style={{ whiteSpace: 'nowrap' }}>Dispatched Time</Label>
                 <FormInput id="assignedVehicle" name="assignedVehicle" value={form.assignedVehicle} onChange={handleChange} disabled={!isActive} readOnly placeholder="hh:mm" />
               </FormField>
-              <FormButton type="button" onClick={addDispatch} disabled={!isActive || !form.assignedStation || !form.assignedVehicle || !form.selectedVehicleCallSign}>Add Dispatch</FormButton>
+              {!readOnly && <FormButton type="button" onClick={addDispatch} disabled={!isActive || !form.assignedStation || !form.assignedVehicle || !form.selectedVehicleCallSign}>Add Dispatch</FormButton>}
             </div>
 
             <Section aria-labelledby="dispatched-stations-title">
@@ -527,7 +527,7 @@ export const IncidentCallDispatching: React.FC = () => {
                         gap: '12px'
                       }}
                     >
-                      <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeDispatch(d.id)} disabled={!isActive}>Remove</FormButton>
+                      {!readOnly && <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeDispatch(d.id)} disabled={!isActive}>Remove</FormButton>}
                       <div>
                         <div style={{ fontWeight: 600 }}>{d.name}</div>
                         <div style={{ color: '#555' }}>
@@ -543,7 +543,8 @@ export const IncidentCallDispatching: React.FC = () => {
             </Section>
           </DispatchLayout>
           <FormActions>
-            <FormButton type="button" onClick={onDispatch} disabled={!isActive || dispatched.length === 0}>Proceed to Responding Resources</FormButton>
+            {readOnly ? <FormButton type="button" $variant="secondary" onClick={() => navigate('/control/emergency-incident-logging/resources')}>View Responding Resources</FormButton> :
+              <FormButton type="button" onClick={onDispatch} disabled={!isActive || dispatched.length === 0}>Proceed to Responding Resources</FormButton>}
           </FormActions>
           </FormPanel>
         </div>

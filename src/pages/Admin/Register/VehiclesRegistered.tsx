@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupVFHStandardPDF, cleanupTrailingBlankPages, applyFinalPageNumbers } from '../../../utils/pdfReportHelper';
@@ -251,6 +253,10 @@ interface Vehicle {
 }
 
 export const VehiclesRegistered: React.FC = () => {
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = React.useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const navigate = useNavigate();
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('register-vehicles', '/images/FireEngine.png');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -261,6 +267,10 @@ export const VehiclesRegistered: React.FC = () => {
   const [_success, setSuccess] = useState('');
   const [pendingDelete, setPendingDelete] = useState<{ id: string; info: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  useEffect(() => {
+    if (readOnly) setPendingDelete(null);
+  }, [readOnly]);
 
   useEffect(() => {
     loadDepartments();
@@ -319,11 +329,12 @@ export const VehiclesRegistered: React.FC = () => {
   };
 
   const handleDelete = (vehicleId: string, vehicleInfo: string) => {
+    if (readOnlyRef.current) return;
     setPendingDelete({ id: vehicleId, info: vehicleInfo });
   };
 
   const confirmDelete = async () => {
-    if (!pendingDelete) return;
+    if (readOnlyRef.current || !pendingDelete) return;
     setIsDeleting(true);
     setError('');
     setSuccess('');
@@ -351,6 +362,7 @@ export const VehiclesRegistered: React.FC = () => {
   };
 
   const handleEdit = (vehicle: Vehicle) => {
+    if (readOnlyRef.current) return;
     // Store for editing and navigate to process page
     sessionStorage.setItem('editing_vehicle', JSON.stringify(vehicle));
     navigate('/admin/register/vehicles/process');
@@ -615,7 +627,7 @@ export const VehiclesRegistered: React.FC = () => {
                     <TableHeader key={key}>{toLabel(key)}</TableHeader>
                   )
                 ))}
-                <TableHeader style={{ width: '92px' }}>Actions</TableHeader>
+                {!readOnly && <TableHeader style={{ width: '92px' }}>Actions</TableHeader>}
               </tr>
             </thead>
             <tbody>
@@ -657,19 +669,19 @@ export const VehiclesRegistered: React.FC = () => {
                       <TableCell key={key}>{formatFieldValue(key, vehicle[key])}</TableCell>
                     )
                   ))}
-                  <TableCell style={{ width: '92px' }}>
+                  {!readOnly && <TableCell style={{ width: '92px' }}>
                     <ActionButtons>
                       <ActionButton $variant="edit" onClick={() => handleEdit(vehicle)}>Edit</ActionButton>
                       <ActionButton $variant="delete" onClick={() => handleDelete(vehicle.id, `${vehicle.vehicle_callsign || vehicle.call_sign_name || vehicle.veh_call_sign || vehicle.vehicle_name} (${vehicle.vehicle_type || ''})`)}>Delete</ActionButton>
                     </ActionButtons>
-                  </TableCell>
+                  </TableCell>}
                 </TableRow>
               ))}
             </tbody>
           </Table>
         )}
 
-        {pendingDelete && (
+        {!readOnly && pendingDelete && (
           <ModalBackdrop role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
             <ModalContent>
               <ModalTitle id="delete-modal-title">Confirm Delete</ModalTitle>

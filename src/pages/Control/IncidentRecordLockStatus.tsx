@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatDateTimeReadable } from '../../lib/utils';
 import { supabase } from '../../lib/supabase';
@@ -127,8 +129,45 @@ const ActionRow = styled.div`
   justify-content: flex-end;
 `;
 
+const lockStages = [['dispatcher', 'Dispatcher'], ['oic', 'Officer in Charge'], ['admin', 'Administration']] as const;
+
+const GuestLockStatus: React.FC<{ canRead: boolean; incidentNumber: string }> = ({ canRead, incidentNumber }) => {
+  const navigate = useNavigate();
+  const [result, setResult] = useState<{ incidentNumber: string; row: Record<string, unknown> | null; error: boolean } | null>(null);
+  useEffect(() => {
+    if (!canRead || !incidentNumber) return;
+    let active = true;
+    setResult(null);
+    (async () => {
+      const { data, error } = await supabase.from('03_ecc_03_13_Record_Lock_Status')
+        .select('dispatcher_confirmed,dispatcher_confirmed_by,dispatcher_confirmed_at,oic_confirmed,oic_confirmed_by,oic_confirmed_at,admin_confirmed,admin_confirmed_by,admin_confirmed_at')
+        .eq('incident_number', incidentNumber).maybeSingle();
+      if (error) throw error;
+      if (data && lockStages.some(([key]) => {
+        const confirmed = data[`${key}_confirmed`];
+        const by = data[`${key}_confirmed_by`];
+        const at = data[`${key}_confirmed_at`];
+        return (confirmed !== null && typeof confirmed !== 'boolean') || (by !== null && typeof by !== 'string') || (at !== null && (typeof at !== 'string' || Number.isNaN(Date.parse(at))));
+      })) throw new Error('Invalid lock status record');
+      if (active) setResult({ incidentNumber, row: data, error: false });
+    })().catch(() => { if (active) setResult({ incidentNumber, row: null, error: true }); });
+    return () => { active = false; };
+  }, [canRead, incidentNumber]);
+  return <MainContent aria-label="Main content"><Section><IncidentTitleRow incidentNumber={canRead ? incidentNumber : ''}><Title>Record Lock Status</Title></IncidentTitleRow><Divider />
+    {!canRead ? <p role="status">Checking read-only access...</p> : !incidentNumber ? <p>Select an incident to view its record lock status.</p> : !result || result.incidentNumber !== incidentNumber ? <p role="status">Loading record lock status...</p> : result.error ? <p role="alert">Unable to load record lock status. Please try again later.</p> : !result.row ? <p>No saved record lock status for this incident.</p> : <WidgetContainer>{lockStages.map(([key, label]) => <div key={key}><h2>{label}</h2><p>{result.row?.[`${key}_confirmed`] ? 'Confirmed' : 'Not confirmed'}</p>{typeof result.row?.[`${key}_confirmed_by`] === 'string' && <p>By: {String(result.row[`${key}_confirmed_by`])}</p>}{typeof result.row?.[`${key}_confirmed_at`] === 'string' && <p>At: {formatDateTimeReadable(String(result.row[`${key}_confirmed_at`]))}</p>}</div>)}</WidgetContainer>}
+    {canRead && incidentNumber && <ActionRow><ActionButton type="button" onClick={() => navigate('/control/emergency-incident-logging/report')}>View Incident Report</ActionButton></ActionRow>}
+  </Section></MainContent>;
+};
+
 export const IncidentRecordLockStatus: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('incident-record-lock-status', '/images/ControlRoom.png');
+  const { role, loading, error } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, loading, error);
+  const canRead = role === 'guest' && !loading && !error;
+  const access = React.useRef({ readOnly, epoch: 0 });
+  if (access.current.readOnly !== readOnly) access.current.epoch += 1;
+  access.current.readOnly = readOnly;
+  const initialized = React.useRef(false);
   const [incidentNumber, setIncidentNumber] = useState('');
   const [dispatcherConfirm, setDispatcherConfirm] = useState(false);
   const [oicConfirm, setOicConfirm] = useState(false);
@@ -155,8 +194,8 @@ export const IncidentRecordLockStatus: React.FC = () => {
   const navigate = useNavigate();
   useEffect(() => { setIncidentNumber(localStorage.getItem('vfh_current_incident_number') || ''); }, []);
   const storageKey = incidentNumber ? `vfh_lock_status_${incidentNumber}` : '';
-  const savePageState = () => {
-    if (!storageKey) return;
+  const savePageState = (changes: Record<string, unknown> = {}) => {
+    if (!storageKey || access.current.readOnly) return;
     const snapshot = {
       incidentNumber,
       dispatcherConfirm,
@@ -174,12 +213,13 @@ export const IncidentRecordLockStatus: React.FC = () => {
       oicBy,
       oicAt,
       adminBy,
-      adminAt
+      adminAt,
+      ...changes
     };
     try { localStorage.setItem(storageKey, JSON.stringify(snapshot)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
   const loadPageState = () => {
-    if (!storageKey) return;
+    if (!storageKey) return false;
     try {
       const raw = localStorage.getItem(storageKey);
       if (raw) {
@@ -201,12 +241,16 @@ export const IncidentRecordLockStatus: React.FC = () => {
         setOicAt(s.oicAt ?? '');
         setAdminBy(s.adminBy ?? '');
         setAdminAt(s.adminAt ?? '');
+        return true;
       }
     } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+    return false;
   };
   useEffect(() => {
-    if (!incidentNumber) return;
-    loadPageState();
+    if (!incidentNumber || readOnly || initialized.current) return;
+    initialized.current = true;
+    let active = true;
+    if (loadPageState()) return;
     (async () => {
       try {
         const { data, error } = await supabase
@@ -214,7 +258,7 @@ export const IncidentRecordLockStatus: React.FC = () => {
           .select('*')
           .eq('incident_number', incidentNumber)
           .maybeSingle();
-        if (!error && data) {
+        if (active && !access.current.readOnly && !error && data) {
           setDispatcherConfirm(!!data.dispatcher_confirmed);
           setOicConfirm(!!data.oic_confirmed);
           setAdminConfirm(!!data.admin_confirmed);
@@ -237,14 +281,15 @@ export const IncidentRecordLockStatus: React.FC = () => {
           setOicAt(data.oic_confirmed_at || '');
           setAdminBy(data.admin_confirmed_by || '');
           setAdminAt(data.admin_confirmed_at || '');
-          savePageState();
         }
       } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     })();
+    return () => { active = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [incidentNumber]);
+  }, [incidentNumber, readOnly]);
   const handleSaveRecord = async () => {
-    if (saving) return;
+    if (saving || access.current.readOnly) return;
+    const epoch = access.current.epoch;
     if (!incidentNumber) {
       setSaveError('No incident number found. Cannot save.');
       return;
@@ -270,18 +315,23 @@ export const IncidentRecordLockStatus: React.FC = () => {
         .upsert(payload, { onConflict: 'incident_number' })
         .select()
         .maybeSingle();
+      if (access.current.readOnly || epoch !== access.current.epoch) return;
       if (error) {
         throw new Error(error.message);
       }
+      try { localStorage.removeItem(storageKey); } catch { /* Best effort. */ }
       window.dispatchEvent(new Event('vfh-incident-status-changed'));
       navigate('/control/emergency-incident-logging/report');
     } catch (e: any) {
-      console.error('Save error:', e);
-      setSaveError(e?.message || 'Failed to save record lock status');
+      if (!access.current.readOnly && epoch === access.current.epoch) {
+        console.error('Save error:', e);
+        setSaveError(e?.message || 'Failed to save record lock status');
+      }
     } finally {
       setSaving(false);
     }
   };
+  if (readOnly) return <GuestLockStatus key={canRead ? incidentNumber : 'unresolved'} canRead={canRead} incidentNumber={incidentNumber} />;
   return (
     <MainContent aria-label="Main content">
       <Section aria-labelledby="lock-status-title">
@@ -415,20 +465,23 @@ export const IncidentRecordLockStatus: React.FC = () => {
               onClick={() => {
                 setShowDispatcherConfirm(false);
                 setDispatcherConfirm(false);
-                savePageState();
+                savePageState({ dispatcherConfirm: false });
               }}
             >
               Cancel
             </CancelButton>
             <ConfirmButton
               onClick={() => {
-                setDispatcherMeta(`Incident completion confirmed by ${getDisplayName()} on ${formatDateTimeReadable(new Date())}`);
-                setDispatcherBy(getDisplayName());
-                setDispatcherAt(new Date().toISOString());
+                const by = getDisplayName();
+                const at = new Date().toISOString();
+                const meta = `Incident completion confirmed by ${by} on ${formatDateTimeReadable(at)}`;
+                setDispatcherMeta(meta);
+                setDispatcherBy(by);
+                setDispatcherAt(at);
                 setDispatcherDisabled(true);
                 setOicDisabled(false);
                 setShowDispatcherConfirm(false);
-                savePageState();
+                savePageState({ dispatcherConfirm: true, dispatcherMeta: meta, dispatcherBy: by, dispatcherAt: at, dispatcherDisabled: true, oicDisabled: false });
               }}
             >
               Confirm
@@ -447,20 +500,23 @@ export const IncidentRecordLockStatus: React.FC = () => {
               onClick={() => {
                 setShowOicConfirm(false);
                 setOicConfirm(false);
-                savePageState();
+                savePageState({ oicConfirm: false });
               }}
             >
               Cancel
             </CancelButton>
             <ConfirmButton
               onClick={() => {
-                setOicMeta(`OIC, ${getDisplayName()}, confirm that the incident is ready for reconciliation, ${formatDateTimeReadable(new Date())}.`);
-                setOicBy(getDisplayName());
-                setOicAt(new Date().toISOString());
+                const by = getDisplayName();
+                const at = new Date().toISOString();
+                const meta = `OIC, ${by}, confirm that the incident is ready for reconciliation, ${formatDateTimeReadable(at)}.`;
+                setOicMeta(meta);
+                setOicBy(by);
+                setOicAt(at);
                 setOicDisabled(true);
                 setAdminDisabled(false);
                 setShowOicConfirm(false);
-                savePageState();
+                savePageState({ oicConfirm: true, oicMeta: meta, oicBy: by, oicAt: at, oicDisabled: true, adminDisabled: false });
               }}
             >
               Confirm
@@ -479,20 +535,23 @@ export const IncidentRecordLockStatus: React.FC = () => {
               onClick={() => {
                 setShowAdminConfirm(false);
                 setAdminConfirm(false);
-                savePageState();
+                savePageState({ adminConfirm: false });
               }}
             >
               Cancel
             </CancelButton>
             <ConfirmButton
               onClick={() => {
-                setAdminMeta(`Admin Officer, ${getDisplayName()}, confirm that the incident had been reconcilled and will now be archived, ${formatDateTimeReadable(new Date())}`);
-                setAdminBy(getDisplayName());
-                setAdminAt(new Date().toISOString());
+                const by = getDisplayName();
+                const at = new Date().toISOString();
+                const meta = `Admin Officer, ${by}, confirm that the incident had been reconcilled and will now be archived, ${formatDateTimeReadable(at)}`;
+                setAdminMeta(meta);
+                setAdminBy(by);
+                setAdminAt(at);
                 setAdminDisabled(true);
                 setSaveDisabled(false);
                 setShowAdminConfirm(false);
-                savePageState();
+                savePageState({ adminConfirm: true, adminMeta: meta, adminBy: by, adminAt: at, adminDisabled: true, saveDisabled: false });
               }}
             >
               Confirm

@@ -4,6 +4,8 @@ import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { FormActions, FormButton, FormGrid, FormPanel, FormSectionTitle } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { supabase } from '../../lib/supabase';
 import { recordIncidentAudit } from '../../lib/utils';
 
@@ -126,8 +128,67 @@ const MediaFormActions = styled(FormActions)`
   flex-wrap: wrap;
 `;
 
+type SavedMedia = { id: string | number; file_name: string; file_path: string; file_size: number | null; mime_type: string | null };
+const isSavedMedia = (value: unknown): value is SavedMedia => {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return (typeof row.id === 'number' || typeof row.id === 'string') && typeof row.file_name === 'string' && typeof row.file_path === 'string'
+    && (row.file_size === null || (typeof row.file_size === 'number' && Number.isFinite(row.file_size) && row.file_size >= 0))
+    && (row.mime_type === null || typeof row.mime_type === 'string');
+};
+
+const GuestMedia: React.FC<{ canRead: boolean; incidentNumber: string }> = ({ canRead, incidentNumber }) => {
+  const { imageUrl, loading: imageLoading } = usePageImage('incident-multimedia-files', '/images/ControlRoom.png');
+  const navigate = useNavigate();
+  const [result, setResult] = useState<{ items: SavedMedia[]; error: boolean } | null>(null);
+  const [viewer, setViewer] = useState<SavedMedia | null>(null);
+  const [actionError, setActionError] = useState('');
+  useEffect(() => {
+    if (!canRead || !incidentNumber) return;
+    let active = true;
+    const load = async () => {
+      const { data, error } = await supabase.from('03_ecc_03_11_Multi_Media_Files')
+        .select('id,file_name,file_path,file_size,mime_type').eq('incident_number', incidentNumber).order('uploaded_at', { ascending: false });
+      if (error) throw error;
+      const rows: unknown = data;
+      if (!Array.isArray(rows) || !rows.every(isSavedMedia)) throw new Error('Invalid media records');
+      return rows as SavedMedia[];
+    };
+    load().then(items => { if (active) setResult({ items, error: false }); }).catch((error: unknown) => {
+      console.error('Failed to load incident media:', error);
+      if (active) setResult({ items: [], error: true });
+    });
+    return () => { active = false; };
+  }, [canRead, incidentNumber]);
+  const viewerUrl = viewer ? supabase.storage.from(MEDIA_BUCKET).getPublicUrl(viewer.file_path).data?.publicUrl : '';
+  const download = async (item: SavedMedia) => {
+    setActionError('');
+    try {
+      const { data, error } = await supabase.storage.from(MEDIA_BUCKET).download(item.file_path);
+      if (error) throw error;
+      const url = URL.createObjectURL(data);
+      const anchor = document.createElement('a'); anchor.href = url; anchor.download = item.file_name; document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
+    } catch (error) { console.error('Media download failed:', error); setActionError('Unable to download this media file.'); }
+  };
+  return <MainContent aria-label="Main content"><Section aria-labelledby="media-title"><FlexRow><Column style={{ flex: '1', minWidth: '0' }}><IncidentTitleRow incidentNumber={incidentNumber}><Title id="media-title">Multi-Media Files</Title></IncidentTitleRow><Divider aria-hidden="true" /><Paragraph>View media associated with the incident.</Paragraph></Column><ImageColumn>{imageLoading ? <ImagePlaceholder>Loading image...</ImagePlaceholder> : imageUrl ? <HeaderImage src={imageUrl} alt="Multi-Media Files" /> : <ImagePlaceholder>No image available</ImagePlaceholder>}</ImageColumn></FlexRow>
+    <FormPanel><p role="status">This account has read-only access to incident media.</p>
+      {canRead && <FormGrid><section aria-labelledby="guest-media-files-title"><FormSectionTitle id="guest-media-files-title">Media Files</FormSectionTitle>
+        {actionError && <p role="alert">{actionError}</p>}{!incidentNumber ? <p>Select an incident to view media.</p> : !result ? <p role="status">Loading media files...</p> : result.error ? <p role="alert">Unable to load media files. Please try again later.</p> : result.items.length ? <MediaList>{result.items.map(item => <MediaItem key={item.file_path}><div>{item.file_name}</div><div>{item.file_size === null ? '' : `${item.file_size} B`}</div><MediaActionsButton type="button" onClick={() => { setActionError(''); setViewer(item); }}>Open</MediaActionsButton><MediaActionsButton type="button" onClick={() => download(item)}>Download</MediaActionsButton></MediaItem>)}</MediaList> : <p>No saved media files.</p>}
+      </section><section aria-labelledby="guest-media-preview-title"><FormSectionTitle id="guest-media-preview-title">Media Preview</FormSectionTitle><ViewerContainer>{viewer && viewerUrl ? (/^video\//i.test(viewer.mime_type || '') ? <video src={viewerUrl} controls style={{ maxWidth: '100%', maxHeight: 360 }} onError={() => setActionError('Unable to open this media file.')} /> : <img src={viewerUrl} alt={viewer.file_name} style={{ maxWidth: '100%', maxHeight: 360 }} onError={() => setActionError('Unable to open this media file.')} />) : <div>Select a file to preview</div>}</ViewerContainer></section></FormGrid>}
+      {viewer && !viewerUrl && <p role="alert">Unable to open this media file.</p>}
+      <MediaFormActions><FormButton type="button" $variant="secondary" onClick={() => navigate('/control/emergency-incident-logging/lock-status')}>View Record Lock Status</FormButton></MediaFormActions>
+    </FormPanel></Section></MainContent>;
+};
+
 export const IncidentMultiMediaFiles: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('incident-multimedia-files', '/images/ControlRoom.png');
+  const { role, loading: roleLoading, error: roleError } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, roleLoading, roleError);
+  const canRead = role === 'guest' && !roleLoading && !roleError;
+  const readOnlyRef = React.useRef(readOnly);
+  const roleEpoch = React.useRef(0);
+  if (readOnlyRef.current !== readOnly) roleEpoch.current += 1;
+  readOnlyRef.current = readOnly;
   const [incidentNumber, setIncidentNumber] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -143,6 +204,8 @@ export const IncidentMultiMediaFiles: React.FC = () => {
   const navigate = useNavigate();
   useEffect(() => { setIncidentNumber(localStorage.getItem('vfh_current_incident_number') || ''); }, []);
   useEffect(() => {
+    if (readOnly) return;
+    let active = true;
     const inc = localStorage.getItem('vfh_current_incident_number') || '';
     if (!inc) {
       setMediaItems([]);
@@ -157,14 +220,15 @@ export const IncidentMultiMediaFiles: React.FC = () => {
           .order('uploaded_at', { ascending: false });
         if (error) throw error;
         const rows = Array.isArray(data) ? data : [];
-        setMediaItems(rows.map(r => ({ ...r, pending: false })));
+        if (active) setMediaItems(prev => [...prev.filter(item => item.pending), ...rows.map(r => ({ ...r, pending: false }))]);
       } catch  {
-        setMediaItems([]);
+        if (active) setMediaItems(prev => prev.filter(item => item.pending));
       }
     })();
     const ch = supabase
       .channel(`incident-media-${inc}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: '03_ecc_03_11_Multi_Media_Files', filter: `incident_number=eq.${inc}` }, payload => {
+        if (!active) return;
         const row: any = payload?.new || payload?.old;
         if (!row) return;
         if (payload.eventType === 'INSERT') {
@@ -181,10 +245,12 @@ export const IncidentMultiMediaFiles: React.FC = () => {
       })
       .subscribe();
     return () => {
+      active = false;
       try { supabase.removeChannel(ch); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
     };
-  }, [incidentNumber]);
+  }, [incidentNumber, readOnly]);
   const onFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (readOnlyRef.current) return;
     const files = Array.from(e.target.files || []);
     const existing = new Set(mediaItems.map(m => String(m.file_name).toLowerCase()));
     const unique: File[] = [];
@@ -212,6 +278,8 @@ export const IncidentMultiMediaFiles: React.FC = () => {
     return `${(v / (1024 * 1024)).toFixed(1)} MB`;
   };
   const handleUpload = async () => {
+    if (readOnlyRef.current) return;
+    const epoch = roleEpoch.current;
     if (!incidentNumber) {
       setError('Incident number is required');
       return;
@@ -230,6 +298,7 @@ export const IncidentMultiMediaFiles: React.FC = () => {
         setError(`Duplicate files skipped: ${skipped.join(', ')}`);
       }
       for (const file of toUpload) {
+        if (readOnlyRef.current || epoch !== roleEpoch.current) return;
         const timestamp = Date.now();
         const safe = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_');
         const filePath = `${incidentNumber}/${timestamp}_${safe}`;
@@ -277,6 +346,8 @@ export const IncidentMultiMediaFiles: React.FC = () => {
     } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
   const deleteItem = async (item: any) => {
+    if (readOnlyRef.current) return;
+    const epoch = roleEpoch.current;
     const ok = window.confirm('Delete this file?');
     if (!ok) return;
     try {
@@ -284,6 +355,7 @@ export const IncidentMultiMediaFiles: React.FC = () => {
         .from(MEDIA_BUCKET)
         .remove([item.file_path]);
       if (rmErr) throw rmErr;
+      if (readOnlyRef.current || epoch !== roleEpoch.current) return;
       if (item?.pending) {
         setMediaItems(prev => prev.filter(x => x.file_path !== item.file_path));
         if (viewerItem?.file_path === item.file_path) setViewerItem(null);
@@ -301,6 +373,8 @@ export const IncidentMultiMediaFiles: React.FC = () => {
     }
   };
   const commitPending = async () => {
+    if (readOnlyRef.current) return;
+    const epoch = roleEpoch.current;
     if (!incidentNumber) return;
     const pending = mediaItems.filter(m => m.pending);
     if (pending.length === 0) return;
@@ -332,6 +406,7 @@ export const IncidentMultiMediaFiles: React.FC = () => {
       });
       setSuccess('Files saved successfully');
       setError('');
+      if (readOnlyRef.current || epoch !== roleEpoch.current) return;
       try {
         await recordIncidentAudit(incidentNumber, 'media_files_committed', 'incident-media-files', `Committed ${inserted.length} files`);
       } catch { /* Best-effort operation; errors are intentionally ignored. */ }
@@ -340,6 +415,8 @@ export const IncidentMultiMediaFiles: React.FC = () => {
     }
   };
   const saveAndContinue = async () => {
+    if (readOnlyRef.current) return;
+    const epoch = roleEpoch.current;
     if (!incidentNumber) {
       navigate('/control/emergency-incident-logging/lock-status');
       return;
@@ -355,11 +432,14 @@ export const IncidentMultiMediaFiles: React.FC = () => {
     }
     try {
       await commitPending();
+      if (readOnlyRef.current || epoch !== roleEpoch.current) return;
       navigate('/control/emergency-incident-logging/lock-status');
     } catch (e: any) {
       setError(e?.message || 'Save failed');
     }
   };
+  if (readOnly) return <GuestMedia key={canRead ? 'guest' : 'unresolved'} canRead={canRead} incidentNumber={incidentNumber} />;
+
   return (
     <MainContent aria-label="Main content">
       <Section aria-labelledby="media-title">

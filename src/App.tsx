@@ -849,7 +849,9 @@ function App() {
               <Route path="/control/daily-occurrence-book/report-recipients" element={
                 <MainMaster>
                   <ProtectedRoute>
-                    <EDOBReportRecipients />
+                    <SystemAdminRoute>
+                      <EDOBReportRecipients />
+                    </SystemAdminRoute>
                   </ProtectedRoute>
                 </MainMaster>
               } />

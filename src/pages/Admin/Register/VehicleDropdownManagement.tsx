@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { useLocation } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import { formatSupabaseError } from '../../../lib/utils';
 
 import { usePageImage } from '../../../hooks/usePageImage';
@@ -352,6 +354,10 @@ interface FormData {
 }
 
 export const VehicleDropdownManagement: React.FC = () => {
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = React.useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const { imageUrl, loading: imageLoading } = usePageImage('register-vehicles-dropdown', '/images/FireEngine.png');
   const location = useLocation();
   
@@ -371,6 +377,15 @@ export const VehicleDropdownManagement: React.FC = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<number>>(new Set());
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    if (readOnly) {
+      setIsEditing(false);
+      setEditingId(null);
+      setFormData({ name: '', description: '' });
+      setSelectedIds(new Set());
+    }
+  }, [readOnly]);
 
   // Load data on component mount and tab change
   useEffect(() => {
@@ -415,6 +430,7 @@ export const VehicleDropdownManagement: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnlyRef.current) return;
     
     if (!formData.name.trim()) {
       setError('Name is required');
@@ -477,10 +493,12 @@ export const VehicleDropdownManagement: React.FC = () => {
   };
 
   const handleDelete = async (id: number, name: string) => {
+    if (readOnlyRef.current) return;
     if (!confirm(`Are you sure you want to delete "${name}"?`)) {
       return;
     }
 
+    if (readOnlyRef.current) return;
     setDeletingIds(prev => new Set(prev).add(id));
     setError('');
     setSuccess('');
@@ -513,6 +531,7 @@ export const VehicleDropdownManagement: React.FC = () => {
   };
 
   const handleToggleActive = async (id: number, currentActive: boolean, name: string) => {
+    if (readOnlyRef.current) return;
     setError('');
     setSuccess('');
 
@@ -565,6 +584,7 @@ export const VehicleDropdownManagement: React.FC = () => {
   };
 
   const handleBulkDeleteCallSigns = async () => {
+    if (readOnlyRef.current) return;
     if (activeTab !== 'call_signs') return;
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
@@ -590,6 +610,7 @@ export const VehicleDropdownManagement: React.FC = () => {
       const failures: string[] = [];
 
       for (const id of ids) {
+        if (readOnlyRef.current) break;
         try {
           const { error } = await supabase.functions.invoke('dropdown-options-crud', {
             method: 'DELETE',
@@ -724,7 +745,7 @@ export const VehicleDropdownManagement: React.FC = () => {
           {success && <SuccessMessage>{success}</SuccessMessage>}
 
           {/* Form */}
-          <form onSubmit={handleSubmit}>
+          {!readOnly && <form onSubmit={handleSubmit}>
             <FormRow>
               <FormColumn $flex="2">
                 <Label htmlFor="name">{getSingularName()} Name *</Label>
@@ -752,10 +773,10 @@ export const VehicleDropdownManagement: React.FC = () => {
                 </div>
               </FormColumn>
             </FormRow>
-          </form>
+          </form>}
 
           {/* Data Table */}
-          {activeTab === 'call_signs' && getCurrentData().length > 0 && (
+          {!readOnly && activeTab === 'call_signs' && getCurrentData().length > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px' }}>
               <div style={{ color: '#1177BB', fontWeight: 600 }}>{selectedIds.size} selected</div>
               <DeleteButton type="button" onClick={handleBulkDeleteCallSigns} disabled={loading || selectedIds.size === 0}>
@@ -767,7 +788,7 @@ export const VehicleDropdownManagement: React.FC = () => {
             <OptionsTable>
               <thead>
                 <tr>
-                  {activeTab === 'call_signs' && (
+                  {!readOnly && activeTab === 'call_signs' && (
                     <th>
                       <input
                         type="checkbox"
@@ -786,7 +807,7 @@ export const VehicleDropdownManagement: React.FC = () => {
               <tbody>
                 {getCurrentData().map(item => (
                   <tr key={item.id}>
-                    {activeTab === 'call_signs' && (
+                    {!readOnly && activeTab === 'call_signs' && (
                       <td>
                         <input
                           type="checkbox"
@@ -799,18 +820,19 @@ export const VehicleDropdownManagement: React.FC = () => {
                     )}
                     <td><strong>{item.name}</strong></td>
                     <td>
-                      <ToggleButton
+                      {readOnly ? (item.active ? 'Active' : 'Inactive') : <ToggleButton
                         $active={item.active}
                         onClick={() => handleToggleActive(item.id, item.active, item.name)}
                         disabled={loading}
                       >
                         {item.active ? 'Active' : 'Inactive'}
-                      </ToggleButton>
+                      </ToggleButton>}
                     </td>
                     <td>
                       <small>{new Date(item.created_at).toLocaleDateString()}</small>
                     </td>
                     <td>
+                      {!readOnly && <>
                       <EditButton
                         onClick={() => handleEdit(item)}
                         disabled={loading || isEditing}
@@ -825,6 +847,7 @@ export const VehicleDropdownManagement: React.FC = () => {
                           {deletingIds.has(item.id) ? 'Deleting...' : 'Delete'}
                         </DeleteButton>
                       )}
+                      </>}
                     </td>
                   </tr>
                 ))}

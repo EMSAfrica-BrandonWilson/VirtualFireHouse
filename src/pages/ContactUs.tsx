@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { formatDateOnly } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
+import { useAccountRole } from '../hooks/useAccountRole';
 import { usePageImage } from '../hooks/usePageImage';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -288,6 +289,8 @@ const PrintButton = styled.button`
 
 export const ContactUs: React.FC = () => {
   const { user, userProfile } = useAuth();
+  const { role, loading: roleLoading, error: roleError } = useAccountRole();
+  const contactWriteRestricted = !!user && (roleLoading || !!roleError || role === 'pending' || role === 'guest');
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('contact-us', '/images/EMSA-ContactUs.png');
   const navigate = useNavigate();
   
@@ -406,6 +409,10 @@ export const ContactUs: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (contactWriteRestricted) {
+      setError('Your account can sign the guestbook but cannot send contact messages.');
+      return;
+    }
 
     try {
       setIsSubmitting(true);
@@ -692,7 +699,7 @@ export const ContactUs: React.FC = () => {
           {/* Second Row: Contact Form and Recent Messages */}
           <TwoColumnRow>
             <LeftColumn>
-              <ContactForm onSubmit={handleSubmit}>
+              {contactWriteRestricted ? <p>{roleLoading ? 'Checking account access...' : 'Your account can sign the guestbook but cannot send contact messages.'}</p> : <ContactForm onSubmit={handleSubmit}>
                 <SubTitle>Send us a Message:</SubTitle>
                 <FormGroup>
                   <Label htmlFor="name">Full Name *</Label>
@@ -756,7 +763,7 @@ export const ContactUs: React.FC = () => {
                 <SubmitButton type="submit" disabled={isSubmitting}>
                   {isSubmitting ? 'Sending...' : 'Send Message'}
                 </SubmitButton>
-              </ContactForm>
+              </ContactForm>}
             </LeftColumn>
 
             <RightColumn>

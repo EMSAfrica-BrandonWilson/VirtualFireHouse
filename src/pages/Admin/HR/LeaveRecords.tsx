@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { supabase } from '../../../lib/supabase';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import { useNavigate } from 'react-router-dom';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -407,6 +409,10 @@ const LEAVE_TYPES = [
 ];
 
 export const LeaveRecords: React.FC = () => {
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = React.useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const navigate = useNavigate();
   const { imageUrl: headerImageUrl, loading: headerLoading } = usePageImage('leave-records', '/images/HR.png');
   const [leaveRecords, setLeaveRecords] = useState<LeaveRecord[]>([]);
@@ -442,6 +448,13 @@ export const LeaveRecords: React.FC = () => {
     rank: '',
     leaveType: ''
   });
+
+  useEffect(() => {
+    if (readOnly) {
+      setEditingRecord(null);
+      setIsEditMode(false);
+    }
+  }, [readOnly]);
 
   useEffect(() => {
     fetchLeaveRecords();
@@ -816,6 +829,7 @@ export const LeaveRecords: React.FC = () => {
   };
 
   const handleEdit = (record: LeaveRecord) => {
+    if (readOnlyRef.current) return;
     setEditingRecord(record);
     setIsEditMode(true);
     setFormData({
@@ -838,6 +852,7 @@ export const LeaveRecords: React.FC = () => {
   };
 
   const handleSubmit = async () => {
+    if (readOnlyRef.current) return;
     if (!validateForm()) {
       return;
     }
@@ -852,6 +867,7 @@ export const LeaveRecords: React.FC = () => {
         throw new Error('You must be logged in to save records.');
       }
 
+      if (readOnlyRef.current) return;
       let fileUrl = formData.fileUrl || '';
       if (formData.file) {
         fileUrl = await uploadFile(formData.file);
@@ -869,6 +885,7 @@ export const LeaveRecords: React.FC = () => {
         file_url: fileUrl
       };
 
+      if (readOnlyRef.current) return;
       const { error: updateError } = await supabase
         .from('02_admin_hr_04_leave_management')
         .update(leaveData)
@@ -890,11 +907,12 @@ export const LeaveRecords: React.FC = () => {
   };
 
   const handleDelete = async (record: LeaveRecord) => {
+    if (readOnlyRef.current) return;
     const confirmDelete = window.confirm(
       `Are you sure you want to delete the leave record for ${record.employee_name}?\n\nThis action cannot be undone.`
     );
     
-    if (!confirmDelete) return;
+    if (!confirmDelete || readOnlyRef.current) return;
 
     try {
       setError('');
@@ -1154,7 +1172,7 @@ export const LeaveRecords: React.FC = () => {
         {success && <SuccessMessage>{success}</SuccessMessage>}
 
         {/* Edit Form - only shown when editing */}
-        {isEditMode && editingRecord && (
+        {!readOnly && isEditMode && editingRecord && (
           <>
             <SubTitle>Edit Leave Record</SubTitle>
             <FormSection>
@@ -1424,11 +1442,11 @@ export const LeaveRecords: React.FC = () => {
                   <TableCell>{record.total_leave_days}</TableCell>
                   <TableCell>
                     <TableActions>
-                      <ActionButton
+                      {!readOnly && <ActionButton
                         onClick={() => handleEdit(record)}
                       >
                         Edit
-                      </ActionButton>
+                      </ActionButton>}
                       {record.file_url && (
                         <ActionButton
                           onClick={() => handleOpen(record)}

@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -12,18 +14,23 @@ Deno.serve(async (req: Request) => {
     }
 
     try {
-        const { imageData, fileName, pageName } = await req.json();
-
-        if (!imageData || !fileName || !pageName) {
-            throw new Error('Image data, filename, and page name are required');
-        }
-
         // Get environment variables
         const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
         const supabaseUrl = Deno.env.get('SUPABASE_URL');
 
         if (!serviceRoleKey || !supabaseUrl) {
             throw new Error('Supabase configuration missing');
+        }
+        const access = await checkRequestAccess(req, supabaseUrl, serviceRoleKey, 'write');
+        if ('message' in access) {
+            return new Response(JSON.stringify({ error: access.message }), {
+                status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
+        }
+
+        const { imageData, fileName, pageName } = await req.json();
+        if (!imageData || !fileName || !pageName) {
+            throw new Error('Image data, filename, and page name are required');
         }
 
         // Get user from auth header

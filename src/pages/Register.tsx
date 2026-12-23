@@ -116,27 +116,43 @@ export const Register: React.FC = () => {
       // Check if registration was successful
       if (result?.data?.user) {
         console.log('Registration successful for user:', result.data.user.email);
-        setSuccess('Registration successful! Please check your email to verify your account.');
-
+        let notificationWarning = false;
         try {
-          const requesterEmail = result.data.user.email || formData.email;
-          const requesterName = formData.fullName || formData.displayName || '';
-          await supabase
-            .from('01_home_contact_us')
-            .insert([{ name: requesterName, email: requesterEmail, subject: 'Access Request', message: `New access request from ${requesterName} (${requesterEmail})`, status: 'Pending' }]);
-          const { data: admins } = await supabase
-            .from('user_profiles')
-            .select('email')
-            .eq('role', 'System Administrator');
-          const adminEmails = (admins || []).map((a: any) => a.email).filter((e: any) => !!e);
-          for (const adminEmail of adminEmails) {
-            await supabase.functions.invoke('email-pdf', {
-              method: 'POST',
-              body: { to: adminEmail, subject: 'New VirtualFireHouse Access Request', message: `A new user has requested access: ${requesterName} (${requesterEmail}). Approve at /admin/system-admin/user-role-management.` }
-            });
+          const { data: approvalEnabled, error: settingsError } = await supabase.rpc('guest_access_is_enabled');
+          if (settingsError) throw settingsError;
+          if (typeof approvalEnabled !== 'boolean') throw new Error('Invalid registration settings response.');
+          if (approvalEnabled) {
+            setSuccess('Registration successful! Verify your email. Your account will have Home and guestbook access while awaiting administrator approval.');
+          } else {
+            setSuccess('Registration successful! Please check your email to verify your account.');
+            const requesterEmail = result.data.user.email || formData.email;
+            const requesterName = formData.fullName || formData.displayName || '';
+            const { error: contactError } = await supabase
+              .from('01_home_contact_us')
+              .insert([{ name: requesterName, email: requesterEmail, subject: 'Access Request', message: `New access request from ${requesterName} (${requesterEmail})`, status: 'Pending' }]);
+            if (contactError) throw contactError;
+            const { data: admins, error: adminsError } = await supabase
+              .from('user_profiles')
+              .select('email')
+              .eq('role', 'System Administrator');
+            if (adminsError) throw adminsError;
+            const adminEmails = (admins || []).map(admin => admin.email).filter((email): email is string => typeof email === 'string' && email.length > 0);
+            if (!adminEmails.length) throw new Error('No administrator email addresses are available.');
+            for (const adminEmail of adminEmails) {
+              const { error: sendError } = await supabase.functions.invoke('email-pdf', {
+                method: 'POST',
+                body: { to: adminEmail, subject: 'New VirtualFireHouse Access Request', message: `A new user has requested access: ${requesterName} (${requesterEmail}). Approve at /admin/system-admin/user-role-management.` }
+              });
+              if (sendError) throw sendError;
+            }
           }
-        } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-        
+        } catch (notificationError) {
+          console.error('Unable to verify registration notification status:', notificationError);
+          setSuccess('Registration successful! Please check your email to verify your account.');
+          setError('We could not confirm the approval or notification status. Please contact a system administrator.');
+          notificationWarning = true;
+        }
+
         // Clear form on successful registration
         setFormData({
           email: '',
@@ -146,14 +162,13 @@ export const Register: React.FC = () => {
           displayName: ''
         });
         
-        // If email confirmation is required (user.email_confirmed_at is null),
-        // redirect to login after showing success message
-        if (!result.data.user.email_confirmed_at) {
+        // Keep any notification warning visible until the user chooses to leave.
+        if (!result.data.user.email_confirmed_at && !notificationWarning) {
           console.log('Email confirmation required, redirecting to login in 3 seconds');
           setTimeout(() => {
             navigate('/login');
           }, 3000);
-        } else {
+        } else if (result.data.user.email_confirmed_at) {
           console.log('User automatically confirmed, AuthContext will handle redirect');
         }
         // If user is automatically confirmed, the useEffect will handle redirect

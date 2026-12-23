@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, useRef, ReactNode , use
 import { User, Session } from '@supabase/supabase-js';
 import { getSupabaseClient, isSupabaseFallback, resetSupabaseClient } from '../lib/supabase';
 import { formatDateTimeReadable } from '../lib/utils';
+import { pdfOwner, synchronizePdfOwner } from '../lib/pdfAccess';
 
 // Define UserProfile interface
 interface UserProfile {
@@ -139,11 +140,29 @@ const ensureRealClient = () => {
   return getSupabaseClient();
 };
 
+export type AccountRole = 'pending' | 'guest' | 'user' | 'administrator' | 'system_admin';
+
+type AccountRoleState = {
+  userId: string;
+  token: string;
+  role: AccountRole | null;
+  error: string | null;
+  checking: boolean;
+};
+
+const isAccountRole = (role: unknown): role is AccountRole =>
+  role === 'pending' || role === 'guest' || role === 'user' || role === 'administrator' || role === 'system_admin';
+
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   userProfile: UserProfile | null;
   loading: boolean;
+  accountRole: AccountRole | null;
+  accountRoleLoading: boolean;
+  accountRoleRefreshing: boolean;
+  accountRoleError: string | null;
+  refreshAccountRole: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<any>;
   signUpUser: (email: string, password: string, fullName?: string, displayName?: string) => Promise<any>;
   signOut: () => Promise<void>;
@@ -232,6 +251,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<Session | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [accountRoleState, setAccountRoleState] = useState<AccountRoleState | null>(null);
+  const roleRequestId = useRef(0);
+  const roleIdentity = useRef<string | null>(null);
   const profileLoadingRef = useRef(false);
 
   // Function to load user profile
@@ -263,7 +285,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
                      currentUser.user_metadata?.full_name || 
                      currentUser.email || '',
         staff_id: currentUser.user_metadata?.staff_id || '',
-        is_admin: true,
+        is_admin: false,
         created_at: formatDateTimeReadable(new Date()),
         updated_at: formatDateTimeReadable(new Date())
       };
@@ -283,7 +305,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
                      currentUser.user_metadata?.full_name || 
                      currentUser.email || 'User',
         staff_id: currentUser.user_metadata?.staff_id || '',
-        is_admin: true,
+        is_admin: false,
         created_at: formatDateTimeReadable(new Date()),
         updated_at: formatDateTimeReadable(new Date())
       };
@@ -292,6 +314,79 @@ export function AuthProvider({ children }: AuthProviderProps) {
       profileLoadingRef.current = false;
     }
   }, []);
+
+  const verifyAccountRole = useCallback(async (userId: string, token: string, identity: string) => {
+    const requestId = ++roleRequestId.current;
+    setAccountRoleState(previous => ({
+      userId,
+      token,
+      role: previous?.userId === userId ? previous.role : null,
+      error: null,
+      checking: true,
+    }));
+    try {
+      if (isSupabaseFallback) throw new Error('Database connection is not configured.');
+      const { data, error } = await getSupabaseClient().from('user_roles')
+        .select('role_name').eq('user_id', userId);
+      if (error) throw new Error(error.message);
+      if (!data || data.length > 1) throw new Error('Your account role could not be verified.');
+      const role: unknown = data.length ? data[0].role_name : 'user';
+      if (!isAccountRole(role)) throw new Error('Your account has an unrecognized role.');
+      if (roleRequestId.current === requestId && roleIdentity.current === identity) {
+        synchronizePdfOwner(pdfOwner(userId, role));
+        setAccountRoleState({ userId, token, role, error: null, checking: false });
+      }
+    } catch (error) {
+      if (roleRequestId.current === requestId && roleIdentity.current === identity) {
+        synchronizePdfOwner(pdfOwner(userId, null));
+        setAccountRoleState({
+          userId,
+          token,
+          role: null,
+          error: error instanceof Error ? error.message : 'Unable to verify your role.',
+          checking: false,
+        });
+      }
+    }
+  }, []);
+
+  const accountUserId = user?.id;
+  const accountToken = session?.access_token;
+  const accountIdentity = accountUserId && accountToken ? `${accountUserId}:${accountToken}` : null;
+
+  useEffect(() => {
+    roleIdentity.current = accountIdentity;
+    if (!accountUserId || !accountToken || !accountIdentity) {
+      roleRequestId.current++;
+      setAccountRoleState(null);
+      return;
+    }
+
+    void verifyAccountRole(accountUserId, accountToken, accountIdentity);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void verifyAccountRole(accountUserId, accountToken, accountIdentity);
+      }
+    };
+    const refreshOnFocus = () => void verifyAccountRole(accountUserId, accountToken, accountIdentity);
+    const interval = window.setInterval(refreshWhenVisible, 30_000);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('focus', refreshOnFocus);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('focus', refreshOnFocus);
+    };
+  }, [accountUserId, accountToken, accountIdentity, verifyAccountRole]);
+
+  const refreshAccountRole = useCallback(async () => {
+    if (accountUserId && accountToken && accountIdentity) {
+      await verifyAccountRole(accountUserId, accountToken, accountIdentity);
+    }
+  }, [accountUserId, accountToken, accountIdentity, verifyAccountRole]);
+
+  const currentRoleState = accountRoleState?.userId === accountUserId ? accountRoleState : null;
+  const roleTokenMatches = currentRoleState?.token === accountToken;
 
   // Load user and profile on mount (one-time check)
   useEffect(() => {
@@ -436,6 +531,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     session,
     userProfile,
     loading,
+    accountRole: currentRoleState?.role ?? null,
+    accountRoleLoading: !!accountUserId && !!accountToken && (!currentRoleState || (!roleTokenMatches && !currentRoleState.role) || (!currentRoleState.role && !currentRoleState.error && currentRoleState.checking)),
+    accountRoleRefreshing: !!currentRoleState?.role && (!!currentRoleState.checking || !roleTokenMatches),
+    accountRoleError: roleTokenMatches ? currentRoleState?.error ?? null : null,
+    refreshAccountRole,
     signIn,
     signUpUser,
     signOut: handleSignOut,

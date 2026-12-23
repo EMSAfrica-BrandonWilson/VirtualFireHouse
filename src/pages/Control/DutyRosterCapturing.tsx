@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { supabase } from '../../lib/supabase';
 import { getRoleIndex } from '../../utils/pdfReportHelper';
 import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
@@ -270,6 +272,8 @@ const errorText = (error: any) => error?.message || String(error);
 
 export const DutyRosterCapturing: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('duty-roster-capturing', '/images/ControlRoom.png');
+  const { role, loading: roleLoading, error: roleError, refreshing: roleRefreshing } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, roleLoading || roleRefreshing, roleError);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedFireStation, setSelectedFireStation] = useState<string>(ALL_STATIONS);
   const [selectedShift, setSelectedShift] = useState<string>(ALL_SHIFTS);
@@ -302,6 +306,15 @@ export const DutyRosterCapturing: React.FC = () => {
   const dateRef = useRef(selectedDate);
   dateRef.current = selectedDate;
   const loadToken = useRef(0);
+
+  useEffect(() => {
+    if (!readOnly) return;
+    setMode('view');
+    setDraft(emptyDraft());
+    setEditingBase(null);
+    setDeleteTarget(null);
+    setFormErrors([]);
+  }, [readOnly]);
 
   const context: RosterContext = useMemo(
     () => ({ date: selectedDate, shift: selectedShift, station: selectedFireStation }),
@@ -487,10 +500,11 @@ export const DutyRosterCapturing: React.FC = () => {
     vehicleStatus.date === selectedDate ? vehicleStatus.status : 'loading'
   ];
   const lookupProblems = validateLookups(lookupStatuses);
-  const editable = mode !== 'view' && !busy;
-  const lockedContext = mode === 'edit' || !rosterStarted || busy;
+  const editable = !readOnly && mode !== 'view' && !busy;
+  const lockedContext = mode === 'edit' || (!rosterStarted && !readOnly) || busy;
 
   const updateDraft = (field: keyof RosterDraft, value: string) => {
+    if (readOnly) return;
     setDraft(previous => ({ ...previous, [field]: value }));
     setFormErrors([]);
   };
@@ -515,7 +529,7 @@ export const DutyRosterCapturing: React.FC = () => {
   };
 
   const handleAdd = () => {
-    if (!confirmDiscard()) return;
+    if (readOnly || !confirmDiscard()) return;
     setMode('add');
     setDraft(emptyDraft());
     setEditingBase(null);
@@ -526,7 +540,7 @@ export const DutyRosterCapturing: React.FC = () => {
   };
 
   const handleEdit = () => {
-    if (!selectedRow || !confirmDiscard()) return;
+    if (readOnly || !selectedRow || !confirmDiscard()) return;
     setMode('edit');
     setEditingBase(selectedRow);
     setDraft(toDraft(selectedRow));
@@ -553,7 +567,7 @@ export const DutyRosterCapturing: React.FC = () => {
   };
 
   const handleSave = async () => {
-    if (busy || mode === 'view') return;
+    if (readOnly || busy || mode === 'view') return;
     const saveContext = { ...context };
     setFormErrors([]);
     setStatus('');
@@ -636,7 +650,7 @@ export const DutyRosterCapturing: React.FC = () => {
 
   const confirmDelete = async () => {
     const target = deleteTarget;
-    if (!target || busy) return;
+    if (readOnly || !target || busy) return;
     setBusy(true);
     setFormErrors([]);
     setStatus('');
@@ -713,8 +727,9 @@ export const DutyRosterCapturing: React.FC = () => {
         <FormPanel>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14, paddingBottom: 10, borderBottom: '2px solid #FF9900' }}>
             <FormSectionTitle id="roster-form-title" style={{ margin: 0, padding: 0, border: 'none' }}>Shift and Station Assignment</FormSectionTitle>
-            <FormButton type="button" $variant="secondary" onClick={() => setRosterStarted(true)} disabled={busy || rosterStarted}>Add New Duty Roster</FormButton>
+            {!readOnly && <FormButton type="button" $variant="secondary" onClick={() => setRosterStarted(true)} disabled={busy || rosterStarted}>Add New Duty Roster</FormButton>}
           </div>
+          {readOnly && <Message $tone="info" role="status">Read-only access: saved duty rosters can be viewed, but cannot be changed.</Message>}
           {lookupErrors.map(item => <Message key={item} $tone="error" role="alert">{item}</Message>)}
 
           <FormGrid $columns={3}>
@@ -773,15 +788,15 @@ export const DutyRosterCapturing: React.FC = () => {
           )}
           {status && <Message $tone="success" role="status">{status}</Message>}
 
-          <FormActions>
+          {!readOnly && <FormActions>
             <FormButton type="button" $variant="secondary" onClick={handleAdd} disabled={busy || !rosterStarted}>Add New Vehicle Assignment</FormButton>
             <FormButton type="button" $variant="secondary" onClick={handleEdit} disabled={busy || !selectedRow}>Edit</FormButton>
             <FormButton type="button" $variant="danger" onClick={() => selectedRow && setDeleteTarget(selectedRow)} disabled={busy || !selectedRow || mode !== 'view'}>Delete</FormButton>
             {mode !== 'view' && <FormButton type="button" $variant="secondary" onClick={handleCancel} disabled={busy}>Cancel</FormButton>}
             <FormButton type="button" $variant="success" onClick={handleSave} disabled={mode === 'view' || busy || lookupProblems.length > 0}>{busy ? 'Working...' : 'Save'}</FormButton>
-          </FormActions>
+          </FormActions>}
 
-          {deleteTarget && (
+          {deleteTarget && !readOnly && (
             <Message $tone="error" role="alertdialog" aria-label="Confirm delete">
               Delete the assignment for <strong>{deleteTarget.vehicle}</strong> ({deleteTarget.shift_name}, {deleteTarget.station_name}, {deleteTarget.roster_date})? This cannot be undone.
               <span style={{ display: 'flex', gap: 10, marginTop: 8 }}>

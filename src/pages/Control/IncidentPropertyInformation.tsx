@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { DropdownOptionsModal } from '../../components/UI/DropdownOptionsModal';
 import { supabase } from '../../lib/supabase';
 
@@ -59,9 +61,78 @@ const PropertyItem = styled.li`
   overflow-wrap: anywhere;
 `;
 
-export const IncidentPropertyInformation: React.FC = () => {
+type PropertyRecord = { owner_name: string | null; owner_contact: string | null; occupant_name: string | null; occupant_contact: string | null; legal_description: string | null; property_type: string | null };
+const propertyColumns = ['owner_name', 'owner_contact', 'occupant_name', 'occupant_contact', 'legal_description', 'property_type'] as const;
+const validProperty = (value: unknown): value is PropertyRecord => {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return propertyColumns.every(column => row[column] === null || typeof row[column] === 'string');
+};
+
+const GuestPropertyInformation: React.FC<{ canRead: boolean }> = ({ canRead }) => {
   const { imageUrl, loading: imageLoading } = usePageImage('incident-property-information', '/images/ControlRoom.png');
-  const [incidentNumber, setIncidentNumber] = useState('');
+  const navigate = useNavigate();
+  const [incidentNumber] = useState(() => localStorage.getItem('vfh_current_incident_number') || '');
+  const [result, setResult] = useState<{ parent: PropertyRecord | null; items: PropertyRecord[]; error: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!canRead || !incidentNumber) return;
+    let active = true;
+    const load = async () => {
+      const columns = propertyColumns.join(', ');
+      const [parent, items] = await Promise.all([
+        supabase.from('03_ecc_03_08_Property_Information').select(columns).eq('incident_number', incidentNumber).maybeSingle(),
+        supabase.from('03_ecc_03_08_Property_Information_Items').select(columns).eq('incident_number', incidentNumber),
+      ]);
+      if (parent.error || items.error) throw parent.error || items.error;
+      const parentData: unknown = parent.data;
+      const itemData: unknown = items.data;
+      if ((parentData !== null && !validProperty(parentData)) || !Array.isArray(itemData) || !itemData.every(validProperty)) {
+        throw new Error('Invalid property information response');
+      }
+      return { parent: parentData as PropertyRecord | null, items: itemData as PropertyRecord[], error: false };
+    };
+    load().then(data => { if (active) setResult(data); }).catch((error: unknown) => {
+      console.error('Failed to load property information:', error);
+      if (active) setResult({ parent: null, items: [], error: true });
+    });
+    return () => { active = false; };
+  }, [canRead, incidentNumber]);
+
+  const renderRecord = (record: PropertyRecord) => <div style={{ overflowWrap: 'anywhere' }}>
+    <div><strong>Owner:</strong> {record.owner_name || '—'}</div>
+    <div><strong>Owner contact:</strong> {record.owner_contact || '—'}</div>
+    <div><strong>Occupant:</strong> {record.occupant_name || '—'}</div>
+    <div><strong>Occupant contact:</strong> {record.occupant_contact || '—'}</div>
+    <div><strong>Legal:</strong> {record.legal_description || '—'}</div>
+    <div><strong>Type:</strong> {record.property_type || '—'}</div>
+  </div>;
+  return <MainContent aria-label="Main content"><Section aria-labelledby="property-title">
+    <FlexRow><Column style={{ flex: '1', minWidth: '0' }}><IncidentTitleRow incidentNumber={incidentNumber}><Title id="property-title">Property Information</Title></IncidentTitleRow><Divider aria-hidden="true" /><Paragraph>View property details involved in the incident.</Paragraph></Column>
+      <ImageColumn>{imageLoading ? <ImagePlaceholder>Loading image...</ImagePlaceholder> : imageUrl ? <HeaderImage src={imageUrl} alt="Property Information" /> : <ImagePlaceholder>No image available</ImagePlaceholder>}</ImageColumn>
+    </FlexRow>
+    <FormPanel><p role="status">This account has read-only access to property information.</p>
+      {canRead && (!incidentNumber ? <p>Select an incident to view property information.</p> : !result ? <p role="status">Loading property information...</p> : result.error ? <p role="alert">Unable to load property information. Please try again later.</p> :
+        <PropertyLayout><div><FormSectionTitle>Property Details</FormSectionTitle>{result.parent ? renderRecord(result.parent) : <p>No saved property details.</p>}</div>
+          <Section aria-labelledby="guest-properties-added"><FormSectionTitle as="h3" id="guest-properties-added">Properties Added</FormSectionTitle>{result.items.length ? <PropertiesList>{result.items.map((item, index) => <PropertyItem key={index}>{renderRecord(item)}</PropertyItem>)}</PropertiesList> : <p>No saved properties.</p>}</Section></PropertyLayout>)}
+      <FormActions><FormButton type="button" $variant="secondary" onClick={() => navigate('/control/emergency-incident-logging/damage-loss')}>View Damage / Loss Reporting</FormButton></FormActions>
+    </FormPanel>
+  </Section></MainContent>;
+};
+
+export const IncidentPropertyInformation: React.FC = () => {
+  const { role, loading, error } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, loading, error);
+  const canRead = role === 'guest' && !loading && !error;
+  return readOnly ? <GuestPropertyInformation key={canRead ? 'guest' : 'unresolved'} canRead={canRead} /> : <PropertyInformationEditor />;
+};
+
+const PropertyInformationEditor: React.FC = () => {
+  const { imageUrl, loading: imageLoading } = usePageImage('incident-property-information', '/images/ControlRoom.png');
+  const [incidentNumber] = useState(() => localStorage.getItem('vfh_current_incident_number') || '');
+  const [hydratedIncident, setHydratedIncident] = useState<string | null>(null);
+  const snapshotReady = useRef(false);
+  const listReady = useRef(false);
   const [ownerName, setOwnerName] = useState('');
   const [ownerContact, setOwnerContact] = useState('');
   const [occupantName, setOccupantName] = useState('');
@@ -83,7 +154,6 @@ export const IncidentPropertyInformation: React.FC = () => {
     propertyType: string;
   }>>([]);
   const navigate = useNavigate();
-  useEffect(() => { setIncidentNumber(localStorage.getItem('vfh_current_incident_number') || ''); }, []);
   useEffect(() => {
     if (!incidentNumber) return;
     try {
@@ -105,25 +175,29 @@ export const IncidentPropertyInformation: React.FC = () => {
         if (Array.isArray(arr)) setProperties(arr);
       }
     } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+    setHydratedIncident(incidentNumber);
   }, [incidentNumber]);
   useEffect(() => {
-    if (!incidentNumber) return;
+    if (!incidentNumber || hydratedIncident !== incidentNumber) return;
+    if (!snapshotReady.current) { snapshotReady.current = true; return; }
     const snapshot = {
       ownerName, ownerContact, occupantName, occupantContact,
       legalDescription, propertyType,
       legalOptions, typeOptions
     };
     try { localStorage.setItem(`vfh_property_info:${incidentNumber}`, JSON.stringify(snapshot)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, [incidentNumber, ownerName, ownerContact, occupantName, occupantContact, legalDescription, propertyType, legalOptions, typeOptions]);
+  }, [incidentNumber, ownerName, ownerContact, occupantName, occupantContact, legalDescription, propertyType, legalOptions, typeOptions, hydratedIncident]);
   useEffect(() => {
-    if (!incidentNumber) return;
+    if (!incidentNumber || hydratedIncident !== incidentNumber) return;
+    if (!listReady.current) { listReady.current = true; return; }
     try { localStorage.setItem(`vfh_property_info_list:${incidentNumber}`, JSON.stringify(properties)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, [incidentNumber, properties]);
+  }, [incidentNumber, properties, hydratedIncident]);
   
   
   
   
   const addProperty = () => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     const record = {
       ownerName: ownerName || '',
       ownerContact: ownerContact || '',
@@ -141,9 +215,11 @@ export const IncidentPropertyInformation: React.FC = () => {
     setPropertyType('');
   };
   const removeProperty = (idx: number) => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     setProperties(prev => prev.filter((_, i) => i !== idx));
   };
   const handleSaveAndContinue = async () => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     try {
       const parent = {
         incident_number: incidentNumber || '',
@@ -255,7 +331,8 @@ export const IncidentPropertyInformation: React.FC = () => {
             </ImageColumn>
           </FlexRow>
           <FormPanel>
-            <PropertyLayout>
+            {incidentNumber && hydratedIncident !== incidentNumber && <p role="status">Loading property draft...</p>}
+            {(!incidentNumber || hydratedIncident === incidentNumber) && <PropertyLayout>
               <div aria-label="Property fields">
                 <FormSectionTitle>Property Details</FormSectionTitle>
                 <FormField>
@@ -315,9 +392,9 @@ export const IncidentPropertyInformation: React.FC = () => {
                   </PropertiesList>
                 )}
               </Section>
-            </PropertyLayout>
+            </PropertyLayout>}
             <FormActions>
-              <FormButton type="button" onClick={handleSaveAndContinue}>Save & Continue to Damage / Loss Reporting</FormButton>
+              <FormButton type="button" onClick={handleSaveAndContinue} disabled={!!incidentNumber && hydratedIncident !== incidentNumber}>Save & Continue to Damage / Loss Reporting</FormButton>
             </FormActions>
           </FormPanel>
             <DropdownOptionsModal

@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -46,6 +48,11 @@ Deno.serve(async (req: Request) => {
         if (!serviceRoleKey || !supabaseUrl) {
             throw new Error('Supabase configuration missing');
         }
+
+        const access = await checkRequestAccess(req, supabaseUrl, serviceRoleKey, 'write');
+        if ('message' in access) return new Response(JSON.stringify({ error: { message: access.message } }), {
+            status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
 
         // Validate staff and vehicle allocation numbers
         const staffAllocation = parseInt(numberOfStationStaff) || 0;

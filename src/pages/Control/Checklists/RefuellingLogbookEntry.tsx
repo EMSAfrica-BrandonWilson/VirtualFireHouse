@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { supabase, isSupabaseFallback } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import RefuellingLogbookHeader from '../../../components/RefuellingLogbookHeader';
 import { Modal } from '../../../components/UI/Modal';
@@ -373,6 +375,8 @@ const getLocalDateTimeString = (): string => {
 
 export const RefuellingLogbookEntry: React.FC = () => {
   const { user } = useAuth();
+  const { role, loading: roleLoading, error: roleError, refreshing: roleRefreshing } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, roleLoading || roleRefreshing, roleError);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const editId = searchParams.get('edit');
@@ -415,13 +419,19 @@ export const RefuellingLogbookEntry: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (readOnly) {
+      setIsFormActive(false);
+      setIsEditMode(false);
+      setCurrentLogId(null);
+      return;
+    }
     if (editId) {
       loadRecordForEdit(editId);
       setIsFormActive(true);
     } else {
       setIsFormActive(false);
     }
-  }, [editId]);
+  }, [editId, readOnly]);
 
   const loadRecordForEdit = async (logId: string) => {
     try {
@@ -588,7 +598,8 @@ export const RefuellingLogbookEntry: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    
+    if (readOnly) return;
+
     if (!validateForm()) {
       setErrorMessage('Please fix the validation errors above');
       return;
@@ -707,7 +718,7 @@ export const RefuellingLogbookEntry: React.FC = () => {
   };
 
   const handleDelete = async () => {
-    if (!currentLogId) return;
+    if (readOnly || !currentLogId) return;
     
     if (!window.confirm('Are you sure you want to delete this refuelling log entry? This action cannot be undone.')) {
       return;
@@ -752,6 +763,7 @@ export const RefuellingLogbookEntry: React.FC = () => {
   };
 
   const handleAddEntry = () => {
+    if (readOnly) return;
     setIsFormActive(true);
   };
 
@@ -806,6 +818,7 @@ export const RefuellingLogbookEntry: React.FC = () => {
           {errorMessage && <ErrorMessage>{errorMessage}</ErrorMessage>}
           
           <FormCard>
+            {readOnly ? <p role="status">Read-only access: refuelling log entries can be viewed in the records page, but cannot be changed.</p> : <>
             <FormHeader>
               <SubTitle>{isEditMode ? 'Edit Refuelling Log Entry' : 'Refuelling Log Entry Form'}</SubTitle>
               
@@ -1023,6 +1036,7 @@ export const RefuellingLogbookEntry: React.FC = () => {
                 />
               </FormGroup>
             </form>
+            </>}
           </FormCard>
         </div>
       </Section>

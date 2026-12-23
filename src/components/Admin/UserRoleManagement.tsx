@@ -4,16 +4,18 @@ import { supabase } from '../../lib/supabase';
 import { useSystemAdminAccess } from '../../hooks/useSystemAdminAccess';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatDateOnly } from '../../lib/utils';
+import { GuestNotificationSettings } from './GuestNotificationSettings';
 
 declare const __VITE_SUPABASE_URL__: string;
 declare const __VITE_SUPABASE_ANON_KEY__: string;
 const accountServiceUrl = `${import.meta.env.VITE_SUPABASE_URL || __VITE_SUPABASE_URL__}/functions/v1/admin-manage-account`;
 const publicApiKey = import.meta.env.VITE_SUPABASE_ANON_KEY || __VITE_SUPABASE_ANON_KEY__;
 
-type AssignableRole = 'user' | 'administrator' | 'system_admin';
+type AssignableRole = 'guest' | 'user' | 'administrator' | 'system_admin';
 
 const roleLabel = (role: string) => ({
-  user: 'User', administrator: 'Administrator', system_admin: 'System Administrator', conflicting: 'Conflicting roles'
+  pending: 'Pending approval', guest: 'Guest User', user: 'User', administrator: 'Administrator',
+  system_admin: 'System Administrator', conflicting: 'Conflicting roles'
 }[role] ?? role);
 
 const errorMessage = (error: unknown) =>
@@ -31,7 +33,7 @@ interface User {
 interface UserFormData {
   email: string;
   password: string;
-  role: AssignableRole;
+  role: Exclude<AssignableRole, 'guest'>;
 }
 
 const Container = styled.div`
@@ -714,7 +716,8 @@ const UserRoleManagement: React.FC = () => {
       </HeaderActions>
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {success && <SuccessMessage>{success}</SuccessMessage>}
-      
+      <GuestNotificationSettings />
+
       {users.length === 0 ? (
         <NoUsersMessage>
           {error ? 'Unable to display users.' : 'No users found in the system.'}
@@ -750,14 +753,15 @@ const UserRoleManagement: React.FC = () => {
                       value={pendingRoles[user.id] ?? user.role}
                       onChange={(e: React.ChangeEvent<HTMLSelectElement>) => {
                         const value = e.target.value;
-                        if (value === 'user' || value === 'administrator' || value === 'system_admin') {
+                        if (value === 'guest' || value === 'user' || value === 'administrator' || value === 'system_admin') {
                           setPendingRoles(previous => ({ ...previous, [user.id]: value }));
                         }
                       }}
                       disabled={updatingRole === user.id || !canDemoteUser(user) || user.role === 'conflicting'}
                       title={!canDemoteUser(user) ? 'You cannot change your own role' : user.role === 'conflicting' ? 'Conflicting role records must be resolved first' : ''}
                     >
-                      {!['user', 'administrator', 'system_admin'].includes(user.role) && <option value={user.role} disabled>{roleLabel(user.role)}</option>}
+                      {!['guest', 'user', 'administrator', 'system_admin'].includes(user.role) && <option value={user.role} disabled>{roleLabel(user.role)}</option>}
+                      <option value="guest">Guest User</option>
                       <option value="user">User</option>
                       <option value="administrator">Administrator</option>
                       <option value="system_admin">System Administrator</option>

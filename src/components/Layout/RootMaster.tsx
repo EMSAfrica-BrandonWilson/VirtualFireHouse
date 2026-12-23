@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import { HeaderPane, HeaderContent, LogoSection, LogoImage, TitleSection, LoginSection, MenuBar, MenuItem, FooterPane } from '../DevExpressStyles';
 import { Clock } from '../UI/Clock';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAccountRole } from '../../hooks/useAccountRole';
 import { useHeader } from '../../contexts/HeaderContext';
 import { getApplicationHeaderName, getApplicationHeaderSubtitle } from '../../utils/applicationHeader';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -88,6 +89,8 @@ const StaticSubtitle = styled.div`
 
 export const RootMaster: React.FC<RootMasterProps> = ({ children }) => {
   const { user, signOut, getDisplayName, loading } = useAuth();
+  const { role, loading: roleLoading } = useAccountRole();
+  const visibleMenuItems = user && (roleLoading || role === 'pending') ? menuItems.filter(item => item.name === 'Home') : menuItems;
   const { headerState } = useHeader();
   const navigate = useNavigate();
   const location = useLocation();
@@ -153,10 +156,11 @@ export const RootMaster: React.FC<RootMasterProps> = ({ children }) => {
             <>
               Welcome<br />
               <span style={{ fontSize: '14px' }}>
-                <a href="/account/manage" title="Manage Your Account">
-                  {loading ? 'Loading...' : getDisplayName()}
-                </a>
-              </span><br /><br />
+                {role === 'pending' || roleLoading ? (loading ? 'Loading...' : getDisplayName()) : (
+                  <a href="/account/manage" title="Manage Your Account">{loading ? 'Loading...' : getDisplayName()}</a>
+                )}
+              </span><br />
+              {role === 'pending' && <>Awaiting administrator approval<br /></>}<br />
               [<a href="#" onClick={(e) => { 
                 e.preventDefault(); 
                 signOut().then(() => {
@@ -216,13 +220,13 @@ export const RootMaster: React.FC<RootMasterProps> = ({ children }) => {
 
   const navigationContent = (
     <MenuBar>
-      {menuItems.map((item, index) => {
+      {visibleMenuItems.map((item, index) => {
         // Check if this menu item requires authentication
         const protectedPaths = ['/admin', '/control', '/operations', '/fire-safety', '/maintenance', '/training'];
         const isProtectedItem = protectedPaths.some(protectedPath => item.path.startsWith(protectedPath));
         const isAccessRestricted = isProtectedItem && !user;
         const isFirst = index === 0;
-        const isLast = index === menuItems.length - 1;
+        const isLast = index === visibleMenuItems.length - 1;
         
         return (
           <MenuItem 

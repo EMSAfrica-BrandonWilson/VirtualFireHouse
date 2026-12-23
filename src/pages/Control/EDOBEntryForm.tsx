@@ -3,6 +3,8 @@ import styled from 'styled-components';
 import { supabase } from '../../lib/supabase';
 import { deleteEDOBEntry, updateEDOBEntry } from './edobEntryMutations';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { usePageImage } from '../../hooks/usePageImage';
 import { getEdobIncidentTag } from '../../lib/incidentQueue';
 import { IncidentTypeModal } from '../../components/UI/IncidentTypeModal';
@@ -215,6 +217,8 @@ const EntriesContainer = styled(FormPanel)`
 
 export const EDOBEntryForm: React.FC = () => {
   const { user, userProfile } = useAuth();
+  const { role, loading: roleLoading, error: roleError, refreshing: roleRefreshing } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, roleLoading || roleRefreshing, roleError);
   const { imageUrl, loading: imageLoading, error: imageError } = usePageImage('edob-entry', '/images/eDOB.png');
   
   const [formData, setFormData] = useState({
@@ -377,7 +381,7 @@ export const EDOBEntryForm: React.FC = () => {
     : Boolean(formData.incident_type || formData.location || formData.description || formData.action_taken);
 
   const handleEdit = (entry: EDOBEntry) => {
-    if (hasDraftChanges && !window.confirm('Discard changes to the current form?')) return;
+    if (readOnly || (hasDraftChanges && !window.confirm('Discard changes to the current form?'))) return;
     setEditingEntry(entry);
     setFormData({
       incident_number: entry.incident_number, incident_date: entry.incident_date,
@@ -393,7 +397,7 @@ export const EDOBEntryForm: React.FC = () => {
   };
 
   const handleDelete = async () => {
-    if (!editingEntry || isSubmitting || !window.confirm('Delete this eDOB entry? This cannot be undone.')) return;
+    if (readOnly || !editingEntry || isSubmitting || !window.confirm('Delete this eDOB entry? This cannot be undone.')) return;
     setIsSubmitting(true);
     setError(null);
     setSuccess('');
@@ -412,7 +416,7 @@ export const EDOBEntryForm: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (readOnly || isSubmitting) return;
 
     // Validate required fields
     if (!formData.incident_type || !formData.location || !formData.description || !formData.action_taken) {
@@ -516,7 +520,7 @@ export const EDOBEntryForm: React.FC = () => {
           )}
 
           <TwoColumnRow>
-            <LeftColumn>
+            {readOnly ? <LeftColumn><p role="status">Read-only access: eDOB entries can be viewed, but cannot be changed.</p></LeftColumn> : <LeftColumn>
               <EDOBForm onSubmit={handleSubmit}>
                 {editingEntry && <SubTitle>Editing eDOB Entry {editingEntry.incident_id || editingEntry.incident_number}</SubTitle>}
                 <fieldset disabled={isSubmitting} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -632,7 +636,7 @@ export const EDOBEntryForm: React.FC = () => {
                 </FormGroup>
                   </fieldset>
                 </EDOBForm>
-              </LeftColumn>
+              </LeftColumn>}
 
             <RightColumn>
               <EntriesContainer>
@@ -702,7 +706,7 @@ export const EDOBEntryForm: React.FC = () => {
                               <LocationText style={{ color: incidentTypeColor }}>
                                 {entry.location}
                               </LocationText>
-                              <EditButton type="button" disabled={isSubmitting} onClick={() => handleEdit(entry)} aria-label={`Edit eDOB entry ${entry.incident_id || entry.incident_number}`}>Edit</EditButton>
+                              {!readOnly && <EditButton type="button" disabled={isSubmitting} onClick={() => handleEdit(entry)} aria-label={`Edit eDOB entry ${entry.incident_id || entry.incident_number}`}>Edit</EditButton>}
                             </div>
                             <div style={{ fontSize: '14px', lineHeight: '1.5', color: incidentTypeColor }}>
                               <strong>Description:</strong> {entry.description}
@@ -728,7 +732,7 @@ export const EDOBEntryForm: React.FC = () => {
 
       {/* Incident Type Management Modal */}
       <IncidentTypeModal
-        isOpen={showIncidentTypeModal}
+        isOpen={showIncidentTypeModal && !readOnly}
         onClose={() => setShowIncidentTypeModal(false)}
         onIncidentTypesUpdate={handleIncidentTypesUpdate}
       />

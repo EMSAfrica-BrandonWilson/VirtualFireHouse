@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormSelect } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { supabase } from '../../lib/supabase';
 import { DropdownOptionsModal } from '../../components/UI/DropdownOptionsModal';
 
@@ -59,9 +61,65 @@ const Item = styled.li`
   overflow-wrap: anywhere;
 `;
 
-export const IncidentEquipmentUsed: React.FC = () => {
+type SavedEquipment = { item_type: string; item_name: string; quantity: number | string | null; time_used: string | null; per_unit_rate: number | string | null; cost_of_use: number | string | null };
+const validNumeric = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value)) || (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)));
+const isSavedEquipment = (value: unknown): value is SavedEquipment => {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return (row.item_type === 'Equipment' || row.item_type === 'Vehicle') && typeof row.item_name === 'string'
+    && validNumeric(row.quantity) && (row.time_used === null || typeof row.time_used === 'string')
+    && validNumeric(row.per_unit_rate) && validNumeric(row.cost_of_use);
+};
+
+const GuestEquipment: React.FC<{ canRead: boolean }> = ({ canRead }) => {
   const { imageUrl, loading: imageLoading } = usePageImage('incident-equipment-used', '/images/ControlRoom.png');
-  const [incidentNumber, setIncidentNumber] = useState('');
+  const navigate = useNavigate();
+  const [incidentNumber] = useState(() => localStorage.getItem('vfh_current_incident_number') || '');
+  const [result, setResult] = useState<{ items: SavedEquipment[]; error: boolean } | null>(null);
+  useEffect(() => {
+    if (!canRead || !incidentNumber) return;
+    let active = true;
+    const load = async () => {
+      const { data, error } = await supabase.from('03_ecc_03_07_Equipment_Used')
+        .select('item_type, item_name, quantity, time_used, per_unit_rate, cost_of_use').eq('incident_number', incidentNumber);
+      if (error) throw error;
+      const rows: unknown = data;
+      if (!Array.isArray(rows) || !rows.every(isSavedEquipment)) throw new Error('Invalid equipment records');
+      return rows as SavedEquipment[];
+    };
+    load().then(items => { if (active) setResult({ items, error: false }); }).catch((error: unknown) => {
+      console.error('Failed to load equipment records:', error);
+      if (active) setResult({ items: [], error: true });
+    });
+    return () => { active = false; };
+  }, [canRead, incidentNumber]);
+  return <MainContent aria-label="Main content"><Section aria-labelledby="equipment-title">
+    <FlexRow><Column style={{ flex: '1', minWidth: '0' }}><IncidentTitleRow incidentNumber={incidentNumber}><Title id="equipment-title">Equipment Used</Title></IncidentTitleRow><Divider aria-hidden="true" /><Paragraph>View equipment and vehicles used during the incident response.</Paragraph></Column>
+      <ImageColumn>{imageLoading ? <ImagePlaceholder>Loading image...</ImagePlaceholder> : imageUrl ? <HeaderImage src={imageUrl} alt="Equipment Used" /> : <ImagePlaceholder>No image available</ImagePlaceholder>}</ImageColumn></FlexRow>
+    <FormPanel><p role="status">This account has read-only access to equipment records.</p>
+      {canRead && (!incidentNumber ? <p>Select an incident to view equipment.</p> : !result ? <p role="status">Loading equipment records...</p> : result.error ? <p role="alert">Unable to load equipment records. Please try again later.</p> :
+        <Section><FormSectionTitle>Items Added</FormSectionTitle>{result.items.length ? <><ItemList>{result.items.map((item, index) => <Item key={index}><div>
+          <div><strong>Type:</strong> {item.item_type}</div><div><strong>Name:</strong> {item.item_name}</div>
+          {item.item_type === 'Equipment' && <><div><strong>Quantity:</strong> {item.quantity ?? '—'}</div><div><strong>Time Used:</strong> {item.time_used || '—'}</div><div><strong>Per Unit Rate:</strong> {item.per_unit_rate ?? '—'}</div><div><strong>Cost of Use:</strong> {item.cost_of_use ?? '—'}</div></>}
+        </div></Item>)}</ItemList><p><strong>Total Cost:</strong> {result.items.reduce((sum, item) => item.item_type === 'Equipment' ? sum + Number(item.cost_of_use ?? 0) : sum, 0).toFixed(2)}</p></> : <p>No saved equipment or vehicles.</p>}</Section>)}
+      <FormActions><FormButton type="button" $variant="secondary" onClick={() => navigate('/control/emergency-incident-logging/route-finder')}>View Incident Route Finder</FormButton></FormActions>
+    </FormPanel></Section></MainContent>;
+};
+
+export const IncidentEquipmentUsed: React.FC = () => {
+  const { role, loading, error } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, loading, error);
+  const canRead = role === 'guest' && !loading && !error;
+  return readOnly ? <GuestEquipment key={canRead ? 'guest' : 'unresolved'} canRead={canRead} /> : <EquipmentEditor />;
+};
+
+const EquipmentEditor: React.FC = () => {
+  const { imageUrl, loading: imageLoading } = usePageImage('incident-equipment-used', '/images/ControlRoom.png');
+  const [incidentNumber] = useState(() => localStorage.getItem('vfh_current_incident_number') || '');
+  const [hydratedIncident, setHydratedIncident] = useState<string | null>(null);
+  const snapshotReady = useRef(false);
+  const savedDraft = useRef(false);
+  const calculationReady = useRef(false);
   const [equipmentUsed, setEquipmentUsed] = useState('');
   const [equipmentOptions, setEquipmentOptions] = useState<string[]>(['Fire Engine', 'Rescue Saw', 'Thermal Camera']);
   const [showEquipModal, setShowEquipModal] = useState(false);
@@ -74,12 +132,12 @@ export const IncidentEquipmentUsed: React.FC = () => {
   const [items, setItems] = useState<any[]>([]);
   const navigate = useNavigate();
   useEffect(() => {
-    const inc = localStorage.getItem('vfh_current_incident_number') || '';
-    setIncidentNumber(inc);
+    const inc = incidentNumber;
     if (!inc) return;
     try {
       const saved = localStorage.getItem(`vfh_equipment_used:${inc}`);
       if (saved) {
+        savedDraft.current = true;
         const p = JSON.parse(saved);
         setEquipmentUsed(p.equipmentUsed || '');
         if (Array.isArray(p.equipmentOptions)) setEquipmentOptions(p.equipmentOptions);
@@ -92,18 +150,25 @@ export const IncidentEquipmentUsed: React.FC = () => {
         if (Array.isArray(p.items)) setItems(p.items);
       }
     } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, []);
+    setHydratedIncident(inc);
+  }, [incidentNumber]);
   useEffect(() => {
-    if (!incidentNumber) return;
+    if (!incidentNumber || hydratedIncident !== incidentNumber) return;
+    if (!snapshotReady.current) { snapshotReady.current = true; return; }
     const snapshot = { equipmentUsed, equipmentOptions, vehiclesUsed, vehiclesOptions, quantity, timeUsed, perUnitRate, costOfUse, items };
     try { localStorage.setItem(`vfh_equipment_used:${incidentNumber}`, JSON.stringify(snapshot)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, [incidentNumber, equipmentUsed, equipmentOptions, vehiclesUsed, vehiclesOptions, quantity, timeUsed, perUnitRate, costOfUse, items]);
+  }, [incidentNumber, equipmentUsed, equipmentOptions, vehiclesUsed, vehiclesOptions, quantity, timeUsed, perUnitRate, costOfUse, items, hydratedIncident]);
   useEffect(() => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
+    if (!calculationReady.current) {
+      calculationReady.current = true;
+      if (savedDraft.current) return;
+    }
     const q = parseFloat(quantity || '0') || 0;
     const r = parseFloat(perUnitRate || '0') || 0;
     const c = q * r;
     setCostOfUse(Number.isFinite(c) ? c.toFixed(2) : '');
-  }, [quantity, perUnitRate]);
+  }, [quantity, perUnitRate, incidentNumber, hydratedIncident]);
   const totalCost = (() => {
     const sum = items.reduce((acc, it) => {
       if (it.type === 'Equipment') {
@@ -115,6 +180,7 @@ export const IncidentEquipmentUsed: React.FC = () => {
     return Number.isFinite(sum) ? sum.toFixed(2) : '';
   })();
   const handleSaveAndContinue = async () => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     try {
       if (!incidentNumber) {
         navigate('/control/emergency-incident-logging/route-finder');
@@ -150,16 +216,19 @@ export const IncidentEquipmentUsed: React.FC = () => {
     }
   };
   const addVehicle = () => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     if (!vehiclesUsed) return;
     const next = [...items, { type: 'Vehicle', name: vehiclesUsed }];
     setItems(next);
   };
   const addEquipment = () => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     if (!equipmentUsed) return;
     const next = [...items, { type: 'Equipment', name: equipmentUsed, quantity, timeUsed, perUnitRate, costOfUse }];
     setItems(next);
   };
   const removeItem = (idx: number) => {
+    if (incidentNumber && hydratedIncident !== incidentNumber) return;
     const next = items.slice();
     next.splice(idx, 1);
     setItems(next);
@@ -189,7 +258,8 @@ export const IncidentEquipmentUsed: React.FC = () => {
             </ImageColumn>
           </FlexRow>
           <FormPanel>
-            <EquipmentLayout>
+            {incidentNumber && hydratedIncident !== incidentNumber && <p role="status">Loading equipment draft...</p>}
+            {(!incidentNumber || hydratedIncident === incidentNumber) && <EquipmentLayout>
               <div aria-label="Equipment fields">
                 <FormSectionTitle>Equipment Details</FormSectionTitle>
                 <FormField>
@@ -258,9 +328,9 @@ export const IncidentEquipmentUsed: React.FC = () => {
                   </ItemList>
                 )}
               </Section>
-            </EquipmentLayout>
+            </EquipmentLayout>}
             <FormActions>
-              <FormButton type="button" onClick={handleSaveAndContinue}>Save & Continue to Incident Route Finder</FormButton>
+              <FormButton type="button" onClick={handleSaveAndContinue} disabled={!!incidentNumber && hydratedIncident !== incidentNumber}>Save & Continue to Incident Route Finder</FormButton>
             </FormActions>
           </FormPanel>
             <DropdownOptionsModal

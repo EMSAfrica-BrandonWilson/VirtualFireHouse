@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import { useNavigate } from 'react-router-dom';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -235,6 +237,8 @@ interface RefuellingLog {
 
 export const RefuellingLogbookRecords: React.FC = () => {
   const { user } = useAuth();
+  const { role, loading: roleLoading, error: roleError, refreshing: roleRefreshing } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, roleLoading || roleRefreshing, roleError);
   const navigate = useNavigate();
   
   const [logs, setLogs] = useState<RefuellingLog[]>([]);
@@ -283,6 +287,7 @@ export const RefuellingLogbookRecords: React.FC = () => {
   };
   
   const generatePDF = async () => {
+    if (readOnly) return;
     if (logs.length === 0) {
       setErrorMessage('No refuelling logs available to generate PDF report.');
       return;
@@ -371,6 +376,7 @@ export const RefuellingLogbookRecords: React.FC = () => {
   };
 
   const handleEdit = (logId: string) => {
+    if (readOnly) return;
     // Navigate to entry page with the log ID as a query parameter
     navigate(`/control/ecc-checklists/refuelling-log-book/entry?edit=${logId}`);
   };
@@ -395,9 +401,9 @@ export const RefuellingLogbookRecords: React.FC = () => {
           {errorMessage && <ErrorMessage>{errorMessage}</ErrorMessage>}
           {successMessage && <SuccessMessage>{successMessage}</SuccessMessage>}
           
-          <PrintButton onClick={generatePDF} disabled={isGeneratingPDF || logs.length === 0}>
+          {!readOnly && <PrintButton onClick={generatePDF} disabled={isGeneratingPDF || logs.length === 0}>
             {isGeneratingPDF ? 'Generating PDF...' : 'Generate PDF Report'}
-          </PrintButton>
+          </PrintButton>}
           
           {logsLoading ? (
             <LoadingMessage>Loading refuelling logs...</LoadingMessage>
@@ -415,7 +421,7 @@ export const RefuellingLogbookRecords: React.FC = () => {
                   <TableHeaderCell>Odometer</TableHeaderCell>
                   <TableHeaderCell>Fuel Type</TableHeaderCell>
                   <TableHeaderCell>Qty (L)</TableHeaderCell>
-                  <TableHeaderCell>Action</TableHeaderCell>
+                  {!readOnly && <TableHeaderCell>Action</TableHeaderCell>}
                 </tr>
               </TableHeader>
               <TableBody>
@@ -427,11 +433,11 @@ export const RefuellingLogbookRecords: React.FC = () => {
                     <TableCell>{log.odometer_reading || 'N/A'}</TableCell>
                     <TableCell>{log.fuel_type}</TableCell>
                     <TableCell>{log.quantity_litres}</TableCell>
-                    <TableCell>
+                    {!readOnly && <TableCell>
                       <ActionButton $variant="primary" onClick={() => handleEdit(log.id)}>
                         Edit
                       </ActionButton>
-                    </TableCell>
+                    </TableCell>}
                   </TableRow>
                 ))}
               </TableBody>

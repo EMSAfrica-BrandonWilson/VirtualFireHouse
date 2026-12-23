@@ -1,8 +1,10 @@
-import React, { useState, useEffect , useCallback} from 'react';
+import React, { useState, useEffect , useCallback, useRef} from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { usePageImage } from '../../hooks/usePageImage';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { supabase } from '../../lib/supabase';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -429,6 +431,10 @@ export const VehicleStationAssignment: React.FC = () => {
   const navigate = useNavigate();
   const { imageUrl, loading: imageLoading } = usePageImage('vehicle-station-assignment', '/images/ControlRoom.png');
   const { user, userProfile } = useAuth();
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [assignments, setAssignments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -452,6 +458,7 @@ export const VehicleStationAssignment: React.FC = () => {
   }, []);
 
   const copyAssignmentsToNewDay = useCallback(async (sourceAssignments: any[], targetDate: string) => {
+    if (readOnlyRef.current) return null;
     try {
       console.log(`Copying ${sourceAssignments.length} assignments to new day: ${targetDate}`);
       
@@ -714,14 +721,18 @@ export const VehicleStationAssignment: React.FC = () => {
   useEffect(() => {
     // Check for new day and copy assignments if needed, then load latest data
     const initializeWithNewDayCheck = async () => {
-      await checkAndHandleNewDay(); // Check if it's a new day and copy if needed
+      if (!readOnly) await checkAndHandleNewDay(); // Check if it's a new day and copy if needed
       await loadLatestAssignments(); // Load the latest data (including any copied assignments)
       await loadFireStations();
       setHasUnsavedChanges(false);
     };
     
     initializeWithNewDayCheck();
-  }, [checkAndHandleNewDay, loadLatestAssignments]);
+  }, [checkAndHandleNewDay, loadLatestAssignments, readOnly]);
+
+  useEffect(() => {
+    if (readOnly) setHasUnsavedChanges(false);
+  }, [readOnly]);
 
   const loadAssignments = useCallback(async () => {
     try {
@@ -1069,6 +1080,7 @@ export const VehicleStationAssignment: React.FC = () => {
   };
 
   const saveAssignments = async () => {
+    if (readOnlyRef.current) return;
     try {
       setSaving(true);
 
@@ -1446,19 +1458,19 @@ export const VehicleStationAssignment: React.FC = () => {
             <>
               <div style={{ marginBottom: '20px' }}>
                 <ButtonContainer>
-                  <ActionButton 
+                  {!readOnly && <ActionButton
                     $variant="success" 
                     onClick={saveAssignments}
                     disabled={saving || !hasUnsavedChanges}
                   >
                     {saving ? 'Saving...' : (hasUnsavedChanges ? 'Save All Changes' : 'All Changes Saved')}
-                  </ActionButton>
+                  </ActionButton>}
                   
                   <ActionButton $variant="primary" onClick={generatePDF}>
                     Print to PDF
                   </ActionButton>
                   
-                  {hasUnsavedChanges && (
+                  {!readOnly && hasUnsavedChanges && (
                     <ActionButton 
                       $variant="warning" 
                       onClick={() => {
@@ -1556,6 +1568,7 @@ export const VehicleStationAssignment: React.FC = () => {
                         <TableCell>{assignment.vehicle_model}</TableCell>
                         <TableCell>
                           <StatusSelect 
+                            disabled={readOnly}
                             value={editableStatus[assignment.id] || 'In Service'}
                             onChange={(e) => handleStatusChange(assignment.id, e.target.value)}
                             $isOutOfService={(editableStatus[assignment.id] || 'In Service') === 'Out of Service'}
@@ -1566,6 +1579,7 @@ export const VehicleStationAssignment: React.FC = () => {
                         </TableCell>
                         <TableCell>
                           <ReadinessSelect 
+                            disabled={readOnly}
                             value={editableReadiness[assignment.id] || assignment.readiness}
                             onChange={(e) => handleReadinessChange(assignment.id, e.target.value)}
                             $readinessType={editableReadiness[assignment.id] || assignment.readiness}
@@ -1577,6 +1591,7 @@ export const VehicleStationAssignment: React.FC = () => {
                         </TableCell>
                         <TableCell>
                           <StationSelect
+                            disabled={readOnly}
                             value={editableStationAssignment[assignment.id] || 'Main Fire Station'}
                             onChange={(e) => handleStationAssignmentChange(assignment.id, e.target.value)}
                           >

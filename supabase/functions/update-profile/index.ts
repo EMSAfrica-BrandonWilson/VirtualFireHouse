@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -27,7 +29,11 @@ Deno.serve(async (req: Request) => {
     // Verify token with Supabase Auth API
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    
+    const access = await checkRequestAccess(req, supabaseUrl, supabaseServiceKey, 'write');
+    if ('message' in access) return new Response(JSON.stringify({ error: { message: access.message } }), {
+      status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
+
     // Get user from Supabase Auth API
     const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
       headers: {

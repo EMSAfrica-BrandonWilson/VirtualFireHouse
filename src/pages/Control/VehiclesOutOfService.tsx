@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { supabase } from '../../lib/supabase';
 import styled from 'styled-components';
 import jsPDF from 'jspdf';
@@ -303,6 +305,10 @@ interface DailyRecord {
 export default function VehiclesOutOfService() {
   const navigate = useNavigate();
   const { user, userProfile, loading: authLoading } = useAuth();
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const userId = user?.id;
   const loadRequest = useRef(0);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -486,6 +492,7 @@ export default function VehiclesOutOfService() {
   };
 
   const handleIndividualUpdate = async (vehicleId: string) => {
+    if (readOnlyRef.current) return;
     try {
       setError(null);
       setSuccess(null);
@@ -527,6 +534,7 @@ export default function VehiclesOutOfService() {
   };
 
   const handleSaveRecord = async () => {
+    if (readOnlyRef.current) return;
     try {
       setError(null);
       setSuccess(null);
@@ -744,6 +752,7 @@ export default function VehiclesOutOfService() {
 
   // Update an existing daily record
   const updateDailyRecord = async (recordDate: string, vehiclesData: Vehicle[]) => {
+    if (readOnlyRef.current) throw new Error('Read-only access');
     if (!user) {
       throw new Error('User not authenticated');
     }
@@ -772,6 +781,7 @@ export default function VehiclesOutOfService() {
 
   // Save a new daily record
   const saveDailyRecord = async (recordDate: string, vehiclesData: Vehicle[]) => {
+    if (readOnlyRef.current) throw new Error('Read-only access');
     if (!user) {
       throw new Error('User not authenticated');
     }
@@ -798,6 +808,7 @@ export default function VehiclesOutOfService() {
       updated_by: user.id
     };
 
+    if (readOnlyRef.current) throw new Error('Read-only access');
     const { data, error } = await supabase
       .from('daily_vehicle_records')
       .insert(insertData)
@@ -928,7 +939,10 @@ export default function VehiclesOutOfService() {
             console.log(`Found previous record from ${previousRecord.record_date} with ${previousRecord.vehicles_data.length} vehicles - copying forward`);
 
             // Copy the previous record to the current date
-            if (userId) {
+            if (readOnly || readOnlyRef.current) {
+              setCurrentRecord(null);
+              loadVehiclesFromRecord(previousRecord);
+            } else if (userId) {
               try {
                 const vehiclesToCopy = JSON.parse(JSON.stringify(previousRecord.vehicles_data));
                 const newRecordData = {
@@ -986,7 +1000,14 @@ export default function VehiclesOutOfService() {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [getCurrentDate, userId]);
+  }, [getCurrentDate, userId, readOnly]);
+
+  useEffect(() => {
+    if (readOnly) {
+      setIsEditing(false);
+      setEditingVehicleId(null);
+    }
+  }, [readOnly]);
 
   const generatePDF = async () => {
     try {
@@ -1279,7 +1300,7 @@ export default function VehiclesOutOfService() {
           <ActionButton $variant="secondary" onClick={handleRefreshData} disabled={loading}>
             {loading ? 'Refreshing...' : 'Refresh Data'}
           </ActionButton>
-          {!isEditing ? (
+          {!readOnly && (!isEditing ? (
             <ActionButton $variant="success" onClick={handleEditMode}>
               {currentRecord ? 'Edit Record' : 'Create Daily Record'}
             </ActionButton>
@@ -1292,7 +1313,7 @@ export default function VehiclesOutOfService() {
                 Cancel
               </ActionButton>
             </div>
-          )}
+          ))}
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
             {success ? (
               <div style={{ 
@@ -1366,7 +1387,7 @@ export default function VehiclesOutOfService() {
                     </TableCell>
                     <TableCell>{vehicle.vehicle_type || 'N/A'}</TableCell>
                     <TableCell>
-                      {editingVehicleId === vehicle.id ? (
+                      {!readOnly && editingVehicleId === vehicle.id ? (
                         <input
                           type="datetime-local"
                           value={formatInputDateTime(vehicle.out_of_service_date || vehicle.updated_at || vehicle.created_at)}
@@ -1398,7 +1419,7 @@ export default function VehiclesOutOfService() {
                       <MaintenanceTypeSelect
                         value={maintenanceTypes[vehicle.id] || vehicle.maintenance_type || 'Planned Maintenance'}
                         onChange={(e) => handleMaintenanceTypeChange(vehicle.id, e.target.value as 'Corrective Maintenance' | 'Planned Maintenance')}
-                        disabled={editingVehicleId !== vehicle.id}
+                        disabled={readOnly || editingVehicleId !== vehicle.id}
                       >
                         <option value="Planned Maintenance" title="Planned Maintenance" aria-label="Planned Maintenance">P Maintenance</option>
                         <option value="Corrective Maintenance" title="Corrective Maintenance" aria-label="Corrective Maintenance">C Maintenance</option>
@@ -1406,7 +1427,7 @@ export default function VehiclesOutOfService() {
                     </TableCell>
                     <TableCell style={{ minWidth: '350px' }}>
                       <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
-                        {editingVehicleId === vehicle.id ? (
+                        {!readOnly && editingVehicleId === vehicle.id ? (
                           <ReasonTextArea
                             value={vehicle.reason_text || ''}
                             onChange={(e) => handleReasonTextChange(vehicle.id, e.target.value)}
@@ -1431,8 +1452,8 @@ export default function VehiclesOutOfService() {
                       </div>
                     </TableCell>
                     <TableCell style={{ textAlign: 'center', verticalAlign: 'middle' }}>
-                      <div style={{ display: 'flex', gap: '4px', flexDirection: 'column', alignItems: 'center' }}>
-                        {editingVehicleId === vehicle.id ? (
+                      {!readOnly && <div style={{ display: 'flex', gap: '4px', flexDirection: 'column', alignItems: 'center' }}>
+                        {!readOnly && editingVehicleId === vehicle.id ? (
                           <>
                             <ActionButton
                               $variant="success"
@@ -1459,7 +1480,7 @@ export default function VehiclesOutOfService() {
                             Edit
                           </ActionButton>
                         )}
-                      </div>
+                      </div>}
                     </TableCell>
                   </TableRow>
                 ))

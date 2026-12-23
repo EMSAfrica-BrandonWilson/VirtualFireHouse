@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -21,17 +23,23 @@ Deno.serve(async (req: Request) => {
             });
         }
 
-        // Get Supabase client
         const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
         const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-        
+        const access = await checkRequestAccess(req, supabaseUrl, supabaseKey, 'read');
+        if ('message' in access) {
+            return new Response(JSON.stringify({ error: access.message }), {
+                status: access.status,
+                headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
+        }
+
         // Parse request parameters
         const url = new URL(req.url);
         const dateParam = url.searchParams.get('date');
         const recordDate = dateParam || new Date().toISOString().split('T')[0]; // Default to today
 
         // Make request to Supabase
-        const response = await fetch(`${supabaseUrl}/rest/v1/daily_out_of_service_vehicles?record_date=eq.${recordDate}&select=*`, {
+        const response = await fetch(`${supabaseUrl}/rest/v1/daily_out_of_service_vehicles?record_date=eq.${encodeURIComponent(recordDate)}&select=*`, {
             method: 'GET',
             headers: {
                 'Authorization': authHeader,

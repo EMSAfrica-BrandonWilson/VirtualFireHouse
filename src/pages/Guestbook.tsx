@@ -355,7 +355,7 @@ export const Guestbook: React.FC = () => {
       setIsSubmitting(true);
       setError(null);
       
-      const { data: newEntry, error } = await supabase
+      const { error } = await supabase
         .from('01_home_guestbook')
         .insert([{
           name: formData.name,
@@ -363,14 +363,12 @@ export const Guestbook: React.FC = () => {
           location: formData.location,
           message: formData.message,
           is_approved: false
-        }])
-        .select()
-        .single();
-      
+        }]);
+
       if (error) throw error;
-      setEntries(prev => [newEntry, ...prev]);
       setFormData({ name: '', email: '', location: '', message: '' });
       setIsSubmitted(true);
+      await loadEntries();
       setTimeout(() => setIsSubmitted(false), 3000);
     } catch (err) {
       console.error('Failed to submit guestbook entry:', err);

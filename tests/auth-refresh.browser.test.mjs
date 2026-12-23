@@ -18,7 +18,7 @@ test('background authentication refresh preserves forms and rechecks authorizati
     configFile: false,
     cacheDir: join(workspace, 'vite-cache'),
     esbuild: { jsx: 'automatic' },
-    optimizeDeps: { noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client'] },
+    optimizeDeps: { noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client', 'react-router-dom'] },
     server: { host: '127.0.0.1', port: 0 },
     plugins: [{
       name: 'auth-refresh-test-mocks',

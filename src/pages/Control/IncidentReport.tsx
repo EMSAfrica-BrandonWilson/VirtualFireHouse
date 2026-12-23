@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
+import { registerGuestPdf, removeGuestPdf } from '../../lib/pdfAccess';
 import { supabase } from '../../lib/supabase';
 import 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -59,16 +62,28 @@ const ActionButton = styled.button`
 
 export const IncidentReport: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('incident-report', '/images/ControlRoom.png');
+  const { role, userId, loading, error: roleError } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, loading, roleError);
+  const access = role === 'guest' && !loading && !roleError ? 'guest' : readOnly ? 'blocked' : 'editor';
+  const accessRef = React.useRef({ access, epoch: 0 });
+  if (accessRef.current.access !== access) accessRef.current.epoch += 1;
+  accessRef.current.access = access;
+  const mounted = React.useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [incidentNumber, setIncidentNumber] = useState('');
   const [generating, setGenerating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ epoch: number; message: string } | null>(null);
   const navigate = useNavigate();
   useEffect(() => { setIncidentNumber(localStorage.getItem('vfh_current_incident_number') || ''); }, []);
   
   const generateIncidentPDF = async () => {
+    if (accessRef.current.access === 'blocked' || generating) return;
+    const guest = accessRef.current.access === 'guest';
+    const epoch = accessRef.current.epoch;
+    const isCurrent = () => mounted.current && epoch === accessRef.current.epoch && accessRef.current.access === (guest ? 'guest' : 'editor');
     const inc = incidentNumber || localStorage.getItem('vfh_current_incident_number') || '';
     if (!inc) {
-      setError('Incident number not available.');
+      setError({ epoch, message: 'Incident number not available.' });
       return;
     }
     try {
@@ -90,6 +105,7 @@ export const IncidentReport: React.FC = () => {
         }
       } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       const logoBase64 = await getCompanyLogo();
+      if (!isCurrent()) return;
       const summaryText = `Incident #: ${inc}`;
       const departmentName = getActiveApplicationHeaderName();
       const departmentType = getActiveApplicationHeaderSubtitle();
@@ -104,18 +120,20 @@ export const IncidentReport: React.FC = () => {
         logoBase64
       });
       const getSingle = async (table: string) => {
-        const { data } = await supabase
+        const { data, error: readError } = await supabase
           .from(table)
           .select('*')
           .eq('incident_number', inc)
           .maybeSingle();
+        if (guest && (readError || (data !== null && (typeof data !== 'object' || Array.isArray(data))))) throw new Error(`Unable to load report data: ${table}.`);
         return data || null;
       };
       const getList = async (table: string) => {
-        const { data } = await supabase
+        const { data, error: readError } = await supabase
           .from(table)
           .select('*')
           .eq('incident_number', inc);
+        if (guest && (readError || !Array.isArray(data) || data.some(row => !row || typeof row !== 'object' || Array.isArray(row)))) throw new Error(`Unable to load report data: ${table}.`);
         return Array.isArray(data) ? data : [];
       };
       const [
@@ -145,18 +163,44 @@ export const IncidentReport: React.FC = () => {
         getList('03_ecc_03_09_Incident_Route_Finder'),
         (async () => {
           // Custom fetch for weather to handle multiple rows (get latest)
-          const { data } = await supabase
+          const { data, error: readError } = await supabase
             .from('03_ecc_03_10_Weather_Information')
             .select('*')
             .eq('incident_number', inc)
             .order('created_at', { ascending: false })
             .limit(1)
             .maybeSingle();
+          if (guest && (readError || (data !== null && (typeof data !== 'object' || Array.isArray(data))))) throw new Error('Unable to load report data: Weather Information.');
           return data || null;
         })(),
         getList('03_ecc_03_11_Multi_Media_Files'),
         getSingle('03_ecc_03_13_Record_Lock_Status')
       ]);
+      if (!isCurrent()) return;
+      if (guest) {
+        const validFields = (row: any, fields: string[]) => !row || fields.every(field => row[field] == null || typeof row[field] === 'string' || (typeof row[field] === 'number' && Number.isFinite(row[field])));
+        const validEntries = (items: unknown, fields: string[]) => items == null || (Array.isArray(items) && items.every(item => item && typeof item === 'object' && !Array.isArray(item) && validFields(item, fields)));
+        const propertyFields = ['owner_name', 'owner_contact', 'occupant_name', 'occupant_contact', 'legal_description', 'property_type'];
+        const validRoute = (route: any) => {
+          if (!validFields(route, ['address_from', 'address_to', 'route_distance', 'route_duration'])) return false;
+          let steps = route.directions;
+          if (typeof steps === 'string') { try { steps = JSON.parse(steps); } catch { return false; } }
+          return validEntries(steps, ['text', 'distance', 'duration']);
+        };
+        if (!validFields(callTaking, ['shift_on_duty', 'call_taker_name', 'call_taker_id', 'incident_date', 'incident_time', 'caller_name', 'caller_number', 'second_caller_name', 'second_caller_number', 'incident_category', 'incident_sub_category', 'street_no', 'street_name', 'suburb']) ||
+          !validFields(dispatching, ['dispatcher_name', 'dispatcher_id', 'shift_on_duty', 'dispatch_date', 'dispatch_time']) ||
+          !validEntries(dispatching?.dispatched_stations, ['station_name', 'name', 'dispatched_time', 'time']) ||
+          !validEntries(responding?.responding_vehicles, ['station_name', 'station', 'arrival_time', 'time', 'vehicle_call_sign', 'call_sign', 'vehicle_value']) ||
+          !validFields(narrative, ['oic_name']) || !validEntries(narrative?.messages, ['time', 'oic', 'text']) ||
+          !validEntries(casualties?.entries, ['type', 'gender', 'ageGroup', 'description']) ||
+          !validFields(propertyInfo, propertyFields) || !propertyItems.every(row => validFields(row, propertyFields)) ||
+          !damageLossItems.every(row => validFields(row, ['structure_loss', 'contents_loss', 'other_loss', 'salvage_value', 'possible_cause', 'area_of_origin'])) ||
+          !equipmentUsed.every(row => validFields(row, ['item_name', 'equipment_name', 'quantity', 'time_used', 'per_unit_rate', 'cost_of_use'])) ||
+          !routeFinder.every(validRoute) || !validFields(weatherInfo, ['temperature', 'fire_risk_index', 'air_quality_index', 'pollutants_forecast']) ||
+          (weatherInfo?.weather_jsonb != null && (typeof weatherInfo.weather_jsonb !== 'object' || Array.isArray(weatherInfo.weather_jsonb))) ||
+          !mediaFiles.every(row => validFields(row, ['file_name', 'uploaded_at'])) ||
+          !validFields(lockStatus, ['dispatcher_confirmed_by', 'dispatcher_confirmed_at', 'oic_confirmed_by', 'oic_confirmed_at', 'admin_confirmed_by', 'admin_confirmed_at'])) throw new Error('Unable to load report data: invalid saved records.');
+      }
       doc.setFontSize(14);
       doc.setFont('helvetica', 'normal');
       const pageWidth = (doc.internal.pageSize as any).width || (doc.internal.pageSize as any).getWidth?.();
@@ -169,7 +213,7 @@ export const IncidentReport: React.FC = () => {
       // --- CALL TAKING SECTION (Replaced Screenshot with Table) ---
       // Removed html2canvas logic to improve reliability
       
-      const s = callTaking || (() => {
+      const s = callTaking || (guest ? {} : (() => {
         try {
           const local = localStorage.getItem('vfh_call_taking_form');
           if (local) {
@@ -193,9 +237,9 @@ export const IncidentReport: React.FC = () => {
           }
         } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         return {};
-      })();
+      })());
 
-      console.log('Call Taking Data for PDF:', s);
+      if (!guest) console.log('Call Taking Data for PDF:', s);
 
       // Fetch Call Taker Name if we have an ID
       let callTakerName = s.call_taker_name || s.call_taker_id || '';
@@ -225,6 +269,7 @@ export const IncidentReport: React.FC = () => {
           }
         } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
+      if (!isCurrent()) return;
 
       const callTakingRows: string[][] = [
         ['Shift on Duty', s.shift_on_duty || '', 'Call Taker', callTakerName],
@@ -298,7 +343,7 @@ export const IncidentReport: React.FC = () => {
       };
       const rawDispatched = (dispatching as any)?.dispatched_stations;
       const dispatchedList = normalizeStations(rawDispatched);
-      const localDispatchFormRaw = localStorage.getItem(`vfh_dispatching_form:${inc}`);
+      const localDispatchFormRaw = guest ? null : localStorage.getItem(`vfh_dispatching_form:${inc}`);
       let localDispatchForm: any = {};
       try {
         if (localDispatchFormRaw) {
@@ -326,7 +371,8 @@ export const IncidentReport: React.FC = () => {
           }
         } catch { /* Best-effort operation; errors are intentionally ignored. */ }
       }
-      
+      if (!isCurrent()) return;
+
       const shiftText = firstNonEmpty((dispatching as any)?.shift_on_duty, localDispatchForm.shiftOnDuty, s.shift);
       const dateText = firstNonEmpty((dispatching as any)?.dispatch_date, localDispatchForm.dispatchDate);
       const timeText = firstNonEmpty((dispatching as any)?.dispatch_time, localDispatchForm.dispatchTime);
@@ -355,13 +401,14 @@ export const IncidentReport: React.FC = () => {
           didDrawPage: tableConfig.didDrawPage
         });
       } catch (e) {
+        if (guest) throw e;
         console.error('Error drawing dispatch details table', e);
       }
       
       let dispatchTableStartY = (((doc as any).lastAutoTable?.finalY) || dispatchTableStart) + 6;
       
       let tableStations = Array.isArray(rawDispatched) ? rawDispatched : dispatchedList;
-      if (!Array.isArray(tableStations) || tableStations.length === 0) {
+      if (!guest && (!Array.isArray(tableStations) || tableStations.length === 0)) {
         try {
           const localKey = `vfh_dispatched_stations:${inc}`;
           const saved = localStorage.getItem(localKey);
@@ -417,7 +464,7 @@ export const IncidentReport: React.FC = () => {
       doc.setTextColor(0, 0, 0);
 
       let respondingList = Array.isArray(responding?.responding_vehicles) ? responding.responding_vehicles : [];
-      if (respondingList.length === 0) {
+      if (!guest && respondingList.length === 0) {
         try {
           const saved = localStorage.getItem(`vfh_responding_vehicles:${inc}`);
           if (saved) {
@@ -436,7 +483,7 @@ export const IncidentReport: React.FC = () => {
           if (!r) return '';
           const station = r.station_name || r.station || '';
           let time = r.arrival_time || r.time || '';
-          const incidentDate = s.incident_date || localStorage.getItem('vfh_current_incident_date') || '';
+          const incidentDate = s.incident_date || (guest ? '' : localStorage.getItem('vfh_current_incident_date')) || '';
           if (time && time.length < 12 && incidentDate) {
              time = `${incidentDate} ${time}`;
           }
@@ -469,7 +516,7 @@ export const IncidentReport: React.FC = () => {
       });
       // --- INCIDENT NARRATIVE SECTION ---
       // Fallback to localStorage if DB data is missing
-      const n = narrative || (() => {
+      const n = narrative || (guest ? {} : (() => {
         try {
           const msgsStr = localStorage.getItem(`vfh_incident_narrative:${inc}`);
           const oicStr = localStorage.getItem(`vfh_incident_narrative_oic:${inc}`);
@@ -481,7 +528,7 @@ export const IncidentReport: React.FC = () => {
           }
         } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         return {};
-      })();
+      })());
 
       doc.addPage();
       const narrativeBannerY = tableStartY - 6;
@@ -525,7 +572,7 @@ export const IncidentReport: React.FC = () => {
       const casualtyEntries = Array.isArray(casualties?.entries) ? casualties.entries : [];
       // Fallback to localStorage if DB data is missing
       let finalCasualtyRows = casualtyEntries;
-      if (finalCasualtyRows.length === 0) {
+      if (!guest && finalCasualtyRows.length === 0) {
         try {
           const saved = localStorage.getItem(`vfh_casualties:${inc}`);
           if (saved) {
@@ -570,7 +617,7 @@ export const IncidentReport: React.FC = () => {
       doc.setTextColor(0, 0, 0);
 
       // Fallback for Property Info
-      const pInfo = propertyInfo || (() => {
+      const pInfo = propertyInfo || (guest ? {} : (() => {
         try {
           const saved = localStorage.getItem(`vfh_property_info:${inc}`);
           if (saved) {
@@ -586,11 +633,11 @@ export const IncidentReport: React.FC = () => {
           }
         } catch { /* Best-effort operation; errors are intentionally ignored. */ }
         return {};
-      })();
+      })());
 
       // Fallback for Property Items
       let pItems = propertyItems;
-      if (!pItems || pItems.length === 0) {
+      if (!guest && (!pItems || pItems.length === 0)) {
         try {
           const savedList = localStorage.getItem(`vfh_property_info_list:${inc}`);
           if (savedList) {
@@ -663,7 +710,7 @@ export const IncidentReport: React.FC = () => {
 
       // Fallback for Damage Loss
       let dItems = damageLossItems;
-      if (!dItems || dItems.length === 0) {
+      if (!guest && (!dItems || dItems.length === 0)) {
         try {
           // Check for main record
           const savedMain = localStorage.getItem(`vfh_damage_loss:${inc}`);
@@ -744,7 +791,7 @@ export const IncidentReport: React.FC = () => {
 
       // Fallback for Equipment Used
       let eItems = equipmentUsed;
-      if (!eItems || eItems.length === 0) {
+      if (!guest && (!eItems || eItems.length === 0)) {
         try {
           const saved = localStorage.getItem(`vfh_equipment_used:${inc}`);
           if (saved) {
@@ -801,7 +848,7 @@ export const IncidentReport: React.FC = () => {
 
       // Fallback for Route Finder
       let rItems = routeFinder;
-      if (!rItems || rItems.length === 0) {
+      if (!guest && (!rItems || rItems.length === 0)) {
           try {
               const saved = localStorage.getItem(`vfh_route_directions_${inc}`);
               if (saved) {
@@ -1009,7 +1056,8 @@ export const IncidentReport: React.FC = () => {
       const getLockField = (field: keyof any, localField: string) => {
          // 1. Try DB
          if (lockStatus && (lockStatus as any)[field]) return (lockStatus as any)[field];
-         
+         if (guest) return null;
+
          // 2. Try Local Storage
          try {
            const local = localStorage.getItem(`vfh_lock_status_${inc}`);
@@ -1094,24 +1142,36 @@ export const IncidentReport: React.FC = () => {
       });
       const timestamp = formatDateTime(new Date()).replace(/[:.]/g, '-').slice(0, 19);
       const fileName = `pdf_incident_${inc}_${timestamp}`;
+      if (!isCurrent()) return;
       const pdfBlob = doc.output('blob');
       const blobUrl = URL.createObjectURL(pdfBlob);
+      if (guest) {
+        if (!userId || !isCurrent()) {
+          URL.revokeObjectURL(blobUrl);
+          throw new Error('Unable to verify guest access to this report.');
+        }
+        const guestPdfKey = registerGuestPdf(userId, blobUrl);
+        try {
+          navigate(`/pdf-viewer/${encodeURIComponent(guestPdfKey)}`);
+        } catch (navigationError) {
+          removeGuestPdf(guestPdfKey);
+          throw navigationError;
+        }
+        return;
+      }
       try {
         sessionStorage.setItem(fileName, blobUrl);
         sessionStorage.setItem('pdf_source_section', '/control/emergency-incident-logging');
         sessionStorage.setItem('pdf_source_path', '/control/emergency-incident-logging/report');
-        const encodedFileName = encodeURIComponent(fileName);
-        navigate(`/pdf-viewer/${encodedFileName}`);
-      } catch  {
-        sessionStorage.setItem('pdf_source_section', '/control/emergency-incident-logging');
-        sessionStorage.setItem('pdf_source_path', '/control/emergency-incident-logging/report');
-        const encodedBlobUrl = encodeURIComponent(blobUrl);
-        navigate(`/pdf-viewer/${encodedBlobUrl}`);
+        navigate(`/pdf-viewer/${encodeURIComponent(fileName)}`);
+      } catch {
+        URL.revokeObjectURL(blobUrl);
+        throw new Error('Unable to open the report viewer. Please check browser storage and try again.');
       }
     } catch (e: any) {
-      setError(e?.message || 'Failed to generate incident PDF.');
+      if (isCurrent()) setError({ epoch, message: e?.message || 'Failed to generate incident PDF.' });
     } finally {
-      setGenerating(false);
+      if (mounted.current) setGenerating(false);
     }
   };
   return (
@@ -1120,7 +1180,7 @@ export const IncidentReport: React.FC = () => {
         <div style={{ marginTop: '10px' }}>
           <FlexRow>
             <Column style={{ flex: '1', minWidth: '0' }}>
-              <IncidentTitleRow incidentNumber={incidentNumber}>
+              <IncidentTitleRow incidentNumber={access === 'blocked' ? '' : incidentNumber}>
                 <Title id="incident-report-title">Incident Report</Title>
               </IncidentTitleRow>
               <Divider aria-hidden="true" />
@@ -1140,13 +1200,14 @@ export const IncidentReport: React.FC = () => {
           </FlexRow>
         </div>
       </Section>
-      <ButtonRow>
+      {access === 'guest' && !incidentNumber && <p>Select an incident to generate its report.</p>}
+      {access === 'blocked' ? <p role="status">Checking read-only access...</p> : <ButtonRow>
         <ActionButton onClick={generateIncidentPDF} disabled={!incidentNumber || generating}>{generating ? 'Generating PDF...' : 'Generate Incident PDF'}</ActionButton>
-        <ActionButton onClick={() => navigate('/control/emergency-incident-reports')}>Save & Continue to Incident Reports</ActionButton>
-      </ButtonRow>
-      {error && (
-        <div style={{ marginTop: '12px', color: '#dc3545', fontWeight: 600 }}>
-          {error}
+        <ActionButton onClick={() => navigate('/control/emergency-incident-reports')}>{access === 'guest' ? 'View Incident Reports' : 'Save & Continue to Incident Reports'}</ActionButton>
+      </ButtonRow>}
+      {access !== 'blocked' && error?.epoch === accessRef.current.epoch && (
+        <div role="alert" style={{ marginTop: '12px', color: '#dc3545', fontWeight: 600 }}>
+          {error.message}
         </div>
       )}
     </MainContent>

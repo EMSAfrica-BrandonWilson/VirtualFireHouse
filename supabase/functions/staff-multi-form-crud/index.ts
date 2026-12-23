@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -17,14 +19,57 @@ Deno.serve(async (req: Request) => {
 
     const method = req.method;
     const requestData = method !== 'GET' ? await req.json() : null;
+    const isRead = method === 'GET' || (method === 'POST' && ['read', 'list'].includes(requestData?.action));
+    const access = await checkRequestAccess(req, supabaseUrl, supabaseKey, isRead ? 'read' : 'write');
+    if ('message' in access) return new Response(JSON.stringify({ error: { message: access.message } }), {
+      status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
+    const guestTables = ['02_admin_staff_1_registration', '02_admin_staff_3_permits', '02_admin_staff_4_certification', '02_admin_staff_5_achievements', '02_admin_staff_7_emergency_contacts'];
+    const staffTables = [
+      ...guestTables, '02_admin_staff_2_address', '02_admin_staff_6_disciplinary_records', '02_admin_staff_8_equipment_issued',
+      'staff_basic_info', 'staff_addresses', 'staff_document_expiry', 'staff_training_records',
+      'staff_achievements', 'staff_disciplinary_records', 'staff_emergency_contacts',
+    ];
+    if (method !== 'GET' && (!requestData || typeof requestData.table !== 'string' || !staffTables.includes(requestData.table))) {
+      return new Response(JSON.stringify({ error: { message: 'A supported staff table is required.' } }), {
+        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+    if (access.role === 'guest' && (method !== 'POST' || !guestTables.includes(requestData?.table))) {
+      return new Response(JSON.stringify({ error: { message: 'This account cannot view these records.' } }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+    if (access.role === 'guest' && !/^[1-9][0-9]*$/.test(String(requestData?.staff_id ?? ''))) {
+      return new Response(JSON.stringify({ error: { message: 'A valid staff ID is required.' } }), {
+        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+    const isAdmin = access.role === 'administrator' || access.role === 'system_admin';
+    if (!isAdmin && (method === 'GET' || ['staff_disciplinary_records', '02_admin_staff_6_disciplinary_records'].includes(requestData?.table))) {
+      return new Response(JSON.stringify({ error: { message: 'Administrator access is required for disciplinary records.' } }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+    if ((method === 'PUT' || method === 'DELETE') && !['id', 'staff_id', 'document_id', 'contact_id', 'training_id', 'achievement_id', 'disciplinary_id'].includes(requestData?.idColumn)) {
+      return new Response(JSON.stringify({ error: { message: 'A supported record identifier is required.' } }), {
+        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+    if ((method === 'DELETE' || (method === 'POST' && requestData?.action === 'delete'))
+      && requestData?.table === '02_admin_staff_1_registration' && access.role !== 'system_admin') {
+      return new Response(JSON.stringify({ error: { message: 'System administrator access is required.' } }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
 
     // GET: Fetch staff data by staff_id across all tables
     if (method === 'GET') {
       const url = new URL(req.url);
       const staffId = url.searchParams.get('staff_id');
 
-      if (!staffId) {
-        return new Response(JSON.stringify({ error: { message: 'staff_id is required' } }), {
+      if (!staffId || !/^[1-9][0-9]*$/.test(staffId)) {
+        return new Response(JSON.stringify({ error: { message: 'A valid staff_id is required' } }), {
           status: 400,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
@@ -83,6 +128,11 @@ Deno.serve(async (req: Request) => {
     // POST: Handle action-based requests (create, read, update)
     if (method === 'POST') {
       const { action, table, data, staff_id } = requestData;
+      if ((action === 'read' || action === 'list') && !/^[1-9][0-9]*$/.test(String(staff_id ?? ''))) {
+        return new Response(JSON.stringify({ error: { message: 'A valid staff ID is required.' } }), {
+          status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
 
       // Handle READ action (single record)
       if (action === 'read') {
@@ -186,7 +236,7 @@ Deno.serve(async (req: Request) => {
           throw new Error('Either id, record_id, or staff_id is required for update action');
         }
 
-        const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${filterColumn}=eq.${filterValue}`, {
+        const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${filterColumn}=eq.${encodeURIComponent(String(filterValue))}`, {
           method: 'PATCH',
           headers: {
             'apikey': supabaseKey,
@@ -226,7 +276,7 @@ Deno.serve(async (req: Request) => {
 
         console.log(`DELETE operation: table=${table}, idColumn=${idColumn}, id=${id}`);
 
-        const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${idColumn}=eq.${id}`, {
+        const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${idColumn}=eq.${encodeURIComponent(String(id))}`, {
           method: 'DELETE',
           headers: {
             'apikey': supabaseKey,
@@ -255,7 +305,7 @@ Deno.serve(async (req: Request) => {
     if (method === 'PUT') {
       const { table, id, idColumn, data } = requestData;
 
-      const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${idColumn}=eq.${id}`, {
+      const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${idColumn}=eq.${encodeURIComponent(String(id))}`, {
         method: 'PATCH',
         headers: {
           'apikey': supabaseKey,
@@ -279,7 +329,7 @@ Deno.serve(async (req: Request) => {
     if (method === 'DELETE') {
       const { table, id, idColumn } = requestData;
 
-      const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${idColumn}=eq.${id}`, {
+      const response = await fetch(`${supabaseUrl}/rest/v1/${table}?${idColumn}=eq.${encodeURIComponent(String(id))}`, {
         method: 'DELETE',
         headers: {
           'apikey': supabaseKey,

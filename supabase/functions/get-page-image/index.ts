@@ -1,3 +1,5 @@
+import { checkPageImageReadAccess } from '../_shared/page-image-read-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -26,9 +28,15 @@ Deno.serve(async (req: Request) => {
         if (!serviceRoleKey || !supabaseUrl) {
             throw new Error('Supabase configuration missing');
         }
+        const access = await checkPageImageReadAccess(req, supabaseUrl, serviceRoleKey, pageName);
+        if ('message' in access) {
+            return new Response(JSON.stringify({ error: access.message }), {
+                status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
+        }
 
         // Get active image for the specified page
-        const imageResponse = await fetch(`${supabaseUrl}/rest/v1/page_images?page_name=eq.${pageName}&is_active=eq.true&order=created_at.desc&limit=1`, {
+        const imageResponse = await fetch(`${supabaseUrl}/rest/v1/page_images?page_name=eq.${encodeURIComponent(pageName)}&is_active=eq.true&order=created_at.desc&limit=1`, {
             headers: {
                 'Authorization': `Bearer ${serviceRoleKey}`,
                 'apikey': serviceRoleKey,

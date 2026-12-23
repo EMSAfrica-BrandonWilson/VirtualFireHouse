@@ -3,6 +3,8 @@ import styled from 'styled-components';
 import { supabase } from '../../../lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { usePageImage } from '../../../hooks/usePageImage';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -381,6 +383,10 @@ const LEAVE_TYPES = [
 ];
 
 export const LeaveRecording: React.FC = () => {
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = React.useRef(readOnly);
+  readOnlyRef.current = readOnly;
   // Page header image (dynamic via Supabase with static fallback)
   const { imageUrl: headerImageUrl, loading: headerLoading } = usePageImage('leave-recording', '/images/HR.png');
   const navigate = useNavigate();
@@ -407,6 +413,10 @@ export const LeaveRecording: React.FC = () => {
   const [showEmployeeNumberSearch, setShowEmployeeNumberSearch] = useState(false);
   const [rankMap, setRankMap] = useState<Record<number, string>>({});
   const employeeNumberSearchDebounceRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    if (readOnly) setFormActive(false);
+  }, [readOnly]);
 
   useEffect(() => {
     // Calculate total leave days when dates change
@@ -859,6 +869,7 @@ export const LeaveRecording: React.FC = () => {
   };
 
   const handleSubmit = async () => {
+    if (readOnlyRef.current) return;
     if (!validateForm()) {
       return;
     }
@@ -873,6 +884,7 @@ export const LeaveRecording: React.FC = () => {
         throw new Error('You must be logged in to save records.');
       }
 
+      if (readOnlyRef.current) return;
       let fileUrl = formData.fileUrl || '';
       if (formData.file) {
         fileUrl = await uploadFile(formData.file);
@@ -890,6 +902,7 @@ export const LeaveRecording: React.FC = () => {
         file_url: fileUrl
       };
 
+      if (readOnlyRef.current) return;
       const { error: insertError } = await supabase
         .from('02_admin_hr_04_leave_management')
         .insert(leaveData);
@@ -992,7 +1005,7 @@ export const LeaveRecording: React.FC = () => {
           </FlexRow>
         </div>
         
-        <FormSection>
+        {readOnly ? <p role="status">Read-only access: leave recording is unavailable.</p> : <FormSection>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           {success && <SuccessMessage>{success}</SuccessMessage>}
           
@@ -1183,7 +1196,7 @@ export const LeaveRecording: React.FC = () => {
               Clear
             </Button>
           </ButtonRow>
-        </FormSection>
+        </FormSection>}
       </Section>
     </MainContent>
   );

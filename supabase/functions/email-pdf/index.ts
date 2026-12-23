@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.38.4';
+import { checkGuestFeatureWriteAccess } from '../_shared/guest-feature-write-access.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -20,6 +20,10 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    const access = await checkGuestFeatureWriteAccess(req, Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+    if ('message' in access) return new Response(JSON.stringify({ error: { message: access.message } }), {
+      status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+    });
     const requestData = await req.json();
     const { to, subject, message, fileName, documentTitle, pdfData } = requestData;
 
@@ -159,36 +163,8 @@ Deno.serve(async (req: Request) => {
       const errorData = await resendResponse.text();
       console.error('Resend API error:', errorData);
       
-      // Handle specific Resend errors
       if (resendResponse.status === 403) {
-        // Domain verification issue - provide a graceful fallback
-        console.warn('Domain verification required for Resend. Providing fallback response.');
-        const fallbackResult = {
-          id: `fallback_email_${Date.now()}`,
-          message: 'Email prepared successfully. Note: Domain verification is required for actual delivery. Please contact support to complete email configuration.'
-        };
-        
-        const responseData = {
-          success: true,
-          message: `Email prepared for ${to}. Note: Email system requires domain verification for delivery.`,
-          details: {
-            emailId: fallbackResult.id,
-            recipient: to,
-            subject: emailData.subject,
-            fileName: fileName,
-            documentTitle: documentTitle,
-            timestamp: new Date().toISOString(),
-            note: 'Domain verification required for email delivery'
-          }
-        };
-        
-        return new Response(
-          JSON.stringify({ data: responseData }),
-          { 
-            status: 200, 
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
-          }
-        );
+        throw new Error('Email sending failed: The provider rejected the sender or credentials.');
       } else if (resendResponse.status === 429) {
         throw new Error('Email sending failed: Rate limit exceeded. Please try again later.');
       } else {

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import styled from 'styled-components';
 import { usePageImage } from '../../../hooks/usePageImage';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import { supabase } from '../../../lib/supabase';
-import { useAuth } from '../../../contexts/AuthContext';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -382,7 +383,8 @@ interface NotamRecord extends NotamFormData {
 
 export const NotamCapture: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('notam-capture', '/images/notam.jpg');
-  const { user: _user } = useAuth();
+  const { role, loading: roleLoading, error: roleError, refreshing: roleRefreshing } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, roleLoading || roleRefreshing, roleError);
   
   const [formData, setFormData] = useState<NotamFormData>({
     notam_ref: 'OEJDYNYX',
@@ -515,7 +517,8 @@ export const NotamCapture: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (readOnly) return;
+
     if (!validateForm()) return;
 
     setLoading(true);
@@ -606,6 +609,7 @@ export const NotamCapture: React.FC = () => {
   };
 
   const handleEdit = (notam: NotamRecord) => {
+    if (readOnly) return;
     setFormData({
       notam_ref: notam.notam_ref,
       date_issued: notam.date_issued.substring(0, 16),
@@ -625,7 +629,7 @@ export const NotamCapture: React.FC = () => {
   };
 
   const handleDelete = async (id: number, notamRef: string) => {
-    if (!window.confirm(`Are you sure you want to delete NOTAM ${notamRef}?`)) {
+    if (readOnly || !window.confirm(`Are you sure you want to delete NOTAM ${notamRef}?`)) {
       return;
     }
 
@@ -710,7 +714,8 @@ export const NotamCapture: React.FC = () => {
 
       {/* NOTAM Entry Form (without heading) */}
       <Section aria-labelledby="entry-form">
-        <FormContainer>
+        {readOnly && <p role="status">Read-only access: NOTAM records can be viewed, but cannot be changed.</p>}
+        <FormContainer aria-hidden={readOnly} style={readOnly ? { display: 'none' } : undefined}>
           <form onSubmit={handleSubmit}>
             <FormGrid>
               <FormGroup>
@@ -927,7 +932,7 @@ export const NotamCapture: React.FC = () => {
                 <th>Effective From</th>
                 <th>Effective To</th>
                 <th>Status</th>
-                <th>Actions</th>
+                {!readOnly && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -941,7 +946,7 @@ export const NotamCapture: React.FC = () => {
                     <td>{formatDateTime(notam.effective_from)}</td>
                     <td>{formatDateTime(notam.effective_to)}</td>
                     <td><StatusBadge $color={getStatusColor(displayStatus)}>{displayStatus}</StatusBadge></td>
-                    <td>
+                    {!readOnly && <td>
                       <ActionButton 
                         $variant="edit"
                         onClick={() => handleEdit(notam)}
@@ -956,7 +961,7 @@ export const NotamCapture: React.FC = () => {
                       >
                         Delete
                       </ActionButton>
-                    </td>
+                    </td>}
                   </tr>
                 );
               })}

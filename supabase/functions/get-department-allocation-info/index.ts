@@ -1,3 +1,5 @@
+import { checkServiceOrReadAccess } from '../_shared/service-or-read-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -27,9 +29,14 @@ Deno.serve(async (req: Request) => {
             throw new Error('Supabase configuration missing');
         }
 
+        const access = await checkServiceOrReadAccess(req, supabaseUrl, serviceRoleKey);
+        if ('message' in access) return new Response(JSON.stringify({ error: { message: access.message } }), {
+            status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+
         // Get department details with limits
         console.log('Fetching department allocation info for ID:', departmentId);
-        const departmentResponse = await fetch(`${supabaseUrl}/rest/v1/emergency_departments?id=eq.${departmentId}&select=id,dept_name,number_of_fire_stations,number_of_staff,number_of_fire_vehicles`, {
+        const departmentResponse = await fetch(`${supabaseUrl}/rest/v1/emergency_departments?id=eq.${encodeURIComponent(departmentId)}&select=id,dept_name,number_of_fire_stations,number_of_staff,number_of_fire_vehicles`, {
             method: 'GET',
             headers: {
                 'Authorization': `Bearer ${serviceRoleKey}`,
@@ -50,9 +57,9 @@ Deno.serve(async (req: Request) => {
         const department = departments[0];
 
         // Build query for existing stations (exclude current station if editing)
-        let stationQuery = `${supabaseUrl}/rest/v1/fire_stations_vfh?department_id=eq.${departmentId}&select=id,number_of_station_staff,number_of_station_vehicles`;
+        let stationQuery = `${supabaseUrl}/rest/v1/fire_stations_vfh?department_id=eq.${encodeURIComponent(departmentId)}&select=id,number_of_station_staff,number_of_station_vehicles`;
         if (excludeStationId) {
-            stationQuery += `&id=neq.${excludeStationId}`;
+            stationQuery += `&id=neq.${encodeURIComponent(excludeStationId)}`;
         }
 
         // Get current allocations for this department

@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -12,19 +14,26 @@ Deno.serve(async (req: Request) => {
     }
 
     try {
-        const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+        const rawKeys = Deno.env.get('SUPABASE_SECRET_KEYS');
+        const keys: unknown = rawKeys ? JSON.parse(rawKeys) : null;
+        const serviceRoleKey = keys && typeof keys === 'object' && 'default' in keys && typeof keys.default === 'string'
+            ? keys.default : '';
         const supabaseUrl = Deno.env.get('SUPABASE_URL');
 
         if (!serviceRoleKey || !supabaseUrl) {
             throw new Error('Supabase configuration missing');
         }
 
+        const access = await checkRequestAccess(req, supabaseUrl, serviceRoleKey, 'read');
+        if ('message' in access) return new Response(JSON.stringify({ error: { message: access.message } }), {
+            status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+
         // Get all departments with their station counts and additional fields
         console.log('Fetching all departments...');
-        const departmentResponse = await fetch(`${supabaseUrl}/rest/v1/emergency_departments?select=id,dept_name,dept_picture_url,department_type,number_of_fire_stations,number_of_staff,number_of_fire_vehicles&order=dept_name.asc`, {
+        const departmentResponse = await fetch(`${supabaseUrl}/rest/v1/02_admin_register_fd1_departments?select=id,dept_name,dept_picture_url,department_type,number_of_fire_stations,number_of_staff,number_of_fire_vehicles&order=dept_name.asc`, {
             method: 'GET',
             headers: {
-                'Authorization': `Bearer ${serviceRoleKey}`,
                 'apikey': serviceRoleKey,
                 'Content-Type': 'application/json'
             }

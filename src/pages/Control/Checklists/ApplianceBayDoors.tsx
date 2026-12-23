@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { supabase, isSupabaseFallback } from '../../../lib/supabase';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormSelect, FormTextarea } from '../../../components/forms/FormDesignSystem';
 import { checklistResults, dailyChecks, defaultChecklist, initialCheckState, isChecklistOperatorRank, monthlyChecks, thirdTuesday, type CheckId, type CheckType } from './applianceBayDoorChecks';
 
@@ -160,6 +162,8 @@ async function loadChecklistOptions() {
 }
 
 export const ApplianceBayDoors: React.FC = () => {
+  const { role, loading: roleLoading, error: roleError, refreshing: roleRefreshing } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, roleLoading || roleRefreshing, roleError);
   const [checkType, setCheckType] = useState<CheckType>(() => defaultChecklist(new Date()));
   const [stationId, setStationId] = useState('');
   const [staffId, setStaffId] = useState('');
@@ -207,7 +211,7 @@ export const ApplianceBayDoors: React.FC = () => {
 
   const saveChecklist = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving || !checkType) return;
+    if (readOnly || saving || !checkType) return;
     const results = checklistResults(checkType, checks);
     if (results.some(result => !result.checked && !result.reason)) {
       setError('Provide a reason for every unchecked item.');
@@ -297,7 +301,7 @@ export const ApplianceBayDoors: React.FC = () => {
             </ImageColumn>
           </FlexRow>
 
-          <FormPanel>
+          {readOnly ? <p role="status">Read-only access: appliance bay door checklists cannot be completed by this account.</p> : <FormPanel>
             <form onSubmit={saveChecklist}>
               <FormGrid $columns={2}>
                 <FormField>
@@ -348,7 +352,7 @@ export const ApplianceBayDoors: React.FC = () => {
                 <FormButton type="submit" disabled={loading || saving || !checkType || stations.length === 0 || staff.length === 0}>{saving ? 'Saving...' : 'Complete Checklist'}</FormButton>
               </FormActions>
             </form>
-          </FormPanel>
+          </FormPanel>}
         </div>
       </Section>
     </MainContent>

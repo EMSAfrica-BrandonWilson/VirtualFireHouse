@@ -1,3 +1,5 @@
+import { checkRequestAccess } from '../_shared/request-access.ts';
+
 Deno.serve(async (req: Request) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -41,6 +43,14 @@ Deno.serve(async (req: Request) => {
         });
       }
   
+      const access = await checkRequestAccess(req, supabaseUrl, serviceRoleKey, 'write');
+      if ('message' in access) return new Response(JSON.stringify({ error: { message: access.message } }), {
+        status: access.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+      if (access.role !== 'system_admin') return new Response(JSON.stringify({ error: { message: 'System administrator access is required.' } }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+
       // Generate user ID
       const userId = crypto.randomUUID();
       const now = new Date().toISOString();

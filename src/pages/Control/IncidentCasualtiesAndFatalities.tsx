@@ -4,6 +4,7 @@ import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { FormActions, FormButton, FormField, FormGrid, FormLabel, FormPanel, FormSectionTitle, FormSelect, FormTextarea } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
 import { supabase } from '../../lib/supabase';
 
 const MainContent = styled.main`
@@ -94,6 +95,9 @@ const CasualtiesLayout = styled(FormGrid)`
 export const IncidentCasualtiesAndFatalities: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('incident-casualties-fatalities', '/images/ControlRoom.png');
   const navigate = useNavigate();
+  const { role, loading: roleLoading, error: roleError } = useAccountRole();
+  const readOnly = roleLoading || !!roleError || !role || role === 'guest' || role === 'pending';
+  const [readError, setReadError] = useState('');
   const [incidentNumber, setIncidentNumber] = useState('');
   const [entry, setEntry] = useState({ type: '', gender: '', ageGroup: '', description: '' });
   const [records, setRecords] = useState<Array<{ type: string; gender: string; ageGroup: string; description: string }>>([]);
@@ -104,7 +108,7 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!incidentNumber) return;
+    if (!incidentNumber || readOnly) return;
     try {
       const saved = localStorage.getItem(`vfh_casualties:${incidentNumber}`);
       if (saved) {
@@ -112,12 +116,36 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
         if (Array.isArray(parsed)) setRecords(parsed);
       }
     } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, [incidentNumber]);
+  }, [incidentNumber, readOnly]);
 
   useEffect(() => {
-    if (!incidentNumber) return;
+    if (!incidentNumber || readOnly) return;
     try { localStorage.setItem(`vfh_casualties:${incidentNumber}`, JSON.stringify(records)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-  }, [records, incidentNumber]);
+  }, [records, incidentNumber, readOnly]);
+
+  useEffect(() => {
+    if (role !== 'guest' || !incidentNumber) return;
+    let active = true;
+    setRecords([]);
+    setReadError('');
+    const load = async () => {
+      const { data, error } = await supabase.from('03_ecc_03_05_Casualties_&_Fatalities')
+        .select('entries').eq('incident_number', incidentNumber).maybeSingle();
+      if (error) throw error;
+      if (!data) return [];
+      if (!Array.isArray(data.entries) || data.entries.some((item: unknown) => !item || typeof item !== 'object'
+        || !('type' in item) || typeof item.type !== 'string' || !('gender' in item) || typeof item.gender !== 'string'
+        || !('ageGroup' in item) || typeof item.ageGroup !== 'string' || !('description' in item) || typeof item.description !== 'string')) {
+        throw new Error('Casualty records have an unexpected format.');
+      }
+      return data.entries as Array<{ type: string; gender: string; ageGroup: string; description: string }>;
+    };
+    load().then(items => { if (active) setRecords(items); }).catch((error: unknown) => {
+      console.error('Failed to load casualty records:', error);
+      if (active) setReadError('Unable to load casualty records. Please try again later.');
+    });
+    return () => { active = false; };
+  }, [incidentNumber, role]);
 
   const onEntryChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -135,6 +163,7 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
   };
 
   const onSave = async () => {
+    if (readOnly) return;
     try {
       const directPayload: any = {
         incident_number: incidentNumber,
@@ -142,13 +171,8 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
       };
       const { error } = await supabase.functions.invoke('casualties-crud', { body: { action: 'upsert', ...directPayload } });
       if (error) {
-        const { error: upsertError } = await supabase
-          .from('03_ecc_03_05_Casualties_&_Fatalities')
-          .upsert([directPayload], { onConflict: 'incident_number' });
-        if (upsertError) {
-          alert(`Failed to save casualties: ${upsertError.message}`);
-          return;
-        }
+        alert(`Failed to save casualties: ${error.message}`);
+        return;
       }
       navigate('/control/emergency-incident-logging/property-information');
     } catch (e: any) {
@@ -181,8 +205,10 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
             </ImageColumn>
           </FlexRow>
           <FormPanel>
+            {readOnly && <p role="status">This account has read-only access to casualty records.</p>}
+            {readError && <p role="alert">{readError}</p>}
             <CasualtiesLayout>
-              <div aria-label="Casualty fields">
+              {!readOnly && <div aria-label="Casualty fields">
                 <FormSectionTitle>Casualty and Fatality Details</FormSectionTitle>
                 <FormField>
                   <FormLabel htmlFor="type">Casualty / Fatality</FormLabel>
@@ -213,7 +239,7 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
                   <FormTextarea id="description" name="description" value={entry.description} onChange={onEntryChange} placeholder="Enter details" />
                 </FormField>
                 <FormButton type="button" onClick={addRecord}>Add</FormButton>
-              </div>
+              </div>}
               <Section aria-labelledby="casualty-records-title">
                 <FormSectionTitle as="h3" id="casualty-records-title">Casualties and Fatalities</FormSectionTitle>
               {records.length === 0 ? (
@@ -222,7 +248,7 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
                 <RecordsList>
                   {records.map((r, idx) => (
                     <RecordItem key={idx}>
-                      <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeRecord(idx)}>Remove</FormButton>
+                      {!readOnly && <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeRecord(idx)}>Remove</FormButton>}
                       <div style={{ minWidth: 0 }}>
                         <div><strong>{r.type}</strong> — {r.gender}, {r.ageGroup}</div>
                         <RecordDesc>{r.description}</RecordDesc>
@@ -234,7 +260,8 @@ export const IncidentCasualtiesAndFatalities: React.FC = () => {
                           </Section>
                         </CasualtiesLayout>
                         <FormActions>
-                          <FormButton type="button" onClick={onSave}>Save & Continue to Property Information</FormButton>
+                          {readOnly ? <FormButton type="button" $variant="secondary" onClick={() => navigate('/control/emergency-incident-logging/property-information')}>View Property Information</FormButton> :
+                            <FormButton type="button" onClick={onSave}>Save & Continue to Property Information</FormButton>}
                         </FormActions>
                       </FormPanel>
                     </div>

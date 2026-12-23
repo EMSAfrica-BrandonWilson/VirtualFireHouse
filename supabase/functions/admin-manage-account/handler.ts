@@ -40,11 +40,13 @@ export async function handleAccountRequest(req: Request, config: Config, request
     const identity: unknown = await identityResponse.json();
     if (!identity || typeof identity !== 'object' || !('id' in identity) || !isUuid(identity.id)) return reply(401, 'Unable to verify your identity.');
     const actorId = identity.id;
-    const rolesResponse = await request(`${config.url}/rest/v1/user_roles?user_id=eq.${actorId}&role_name=eq.system_admin&select=id&limit=1`, { headers: serviceHeaders });
+    const rolesResponse = await request(`${config.url}/rest/v1/user_roles?user_id=eq.${actorId}&select=role_name`, { headers: serviceHeaders });
     if (!rolesResponse.ok) return reply(500, `Unable to verify system administrator access: ${await readError(rolesResponse)}`);
     const roles: unknown = await rolesResponse.json();
-    if (!Array.isArray(roles)) return reply(500, 'Unable to verify system administrator access.');
-    if (!roles.length) return reply(403, 'Only system administrators can manage accounts.');
+    if (!Array.isArray(roles) || roles.some(role => !role || typeof role !== 'object' || typeof role.role_name !== 'string')) {
+      return reply(500, 'Unable to verify system administrator access.');
+    }
+    if (roles.length !== 1 || roles[0].role_name !== 'system_admin') return reply(403, 'Only system administrators can manage accounts.');
 
     let body: unknown;
     try { body = await req.json(); } catch { return reply(400, 'Invalid request body.'); }

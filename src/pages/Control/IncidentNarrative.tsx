@@ -4,6 +4,8 @@ import styled from 'styled-components';
 import { IncidentTitleRow } from '../../components/UI/IncidentTitleRow';
 import { FormActions, FormButton, FormField, FormGrid, FormInput, FormLabel, FormPanel, FormSectionTitle, FormTextarea } from '../../components/forms/FormDesignSystem';
 import { usePageImage } from '../../hooks/usePageImage';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../lib/accountAccess';
 import { supabase } from '../../lib/supabase';
 
 const MainContent = styled.main`
@@ -95,10 +97,60 @@ const NarrativeLayout = styled(FormGrid)`
   input, textarea { box-sizing: border-box; }
 `;
 
+type NarrativeMessage = { oic: string; text: string; time: string };
+
+const GuestNarrativeMessages: React.FC<{ incidentNumber: string }> = ({ incidentNumber }) => {
+  const [result, setResult] = useState<{ incidentNumber: string; oicName: string; messages: NarrativeMessage[]; error: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!incidentNumber) return;
+    let active = true;
+    setResult(null);
+    const load = async () => {
+      const { data, error } = await supabase.from('03_ecc_03_04_Incident_Narrative')
+        .select('oic_name, messages').eq('incident_number', incidentNumber).maybeSingle();
+      if (error) throw error;
+      if (!data) return { oicName: '', messages: [] };
+      if (!Array.isArray(data.messages) || data.messages.some((item: unknown) => {
+        if (!item || typeof item !== 'object') return true;
+        const message = item as Record<string, unknown>;
+        return typeof message.oic !== 'string' || typeof message.text !== 'string' || typeof message.time !== 'string';
+      })) throw new Error('Narrative records have an unexpected format.');
+      return { oicName: typeof data.oic_name === 'string' ? data.oic_name : '', messages: data.messages as NarrativeMessage[] };
+    };
+    load().then(data => { if (active) setResult({ incidentNumber, ...data, error: false }); }).catch((error: unknown) => {
+      console.error('Failed to load incident narrative:', error);
+      if (active) setResult({ incidentNumber, oicName: '', messages: [], error: true });
+    });
+    return () => { active = false; };
+  }, [incidentNumber]);
+
+  if (!incidentNumber) return <p>Select an incident to view its narrative.</p>;
+  if (!result || result.incidentNumber !== incidentNumber) return <p role="status">Loading incident narrative...</p>;
+  if (result.error) return <p role="alert">Unable to load the incident narrative. Please try again later.</p>;
+  return <>{result.oicName && <p><strong>Officer in Charge:</strong> {result.oicName}</p>}<NarrativeMessages messages={result.messages} /></>;
+};
+
+const NarrativeMessages: React.FC<{ messages: NarrativeMessage[]; onRemove?: (index: number) => void }> = ({ messages, onRemove }) => (
+  messages.length === 0 ? <p style={{ color: '#666' }}>No messages captured yet.</p> :
+    <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+      {messages.map((m, idx) => (
+        <li key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '8px', border: '1px solid #eee', borderRadius: '6px' }}>
+          {onRemove && <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => onRemove(idx)}>Remove</FormButton>}
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}><strong>{m.oic}</strong> &mdash; {m.text} <em style={{ color: '#666' }}>at {m.time}</em></span>
+        </li>
+      ))}
+    </ul>
+);
+
 export const IncidentNarrative: React.FC = () => {
   const { imageUrl, loading: imageLoading } = usePageImage('incident-narrative', '/images/ControlRoom.png');
   const navigate = useNavigate();
+  const { role, loading: roleLoading, error: roleError } = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(role, roleLoading, roleError);
   const [incidentNumber, setIncidentNumber] = useState('');
+  const [hydratedIncident, setHydratedIncident] = useState<string | null>(null);
+  const draftReady = !readOnly && hydratedIncident === incidentNumber;
   const [oicName, setOicName] = useState('');
   const [messageText, setMessageText] = useState('');
   const [messages, setMessages] = useState<{ oic: string; text: string; time: string }[]>([]);
@@ -115,46 +167,45 @@ export const IncidentNarrative: React.FC = () => {
   useEffect(() => {
     const inc = localStorage.getItem('vfh_current_incident_number') || '';
     setIncidentNumber(inc);
+    if (readOnly) {
+      setHydratedIncident(null);
+      return;
+    }
     if (inc) {
       try {
         const saved = localStorage.getItem(storageKey(inc));
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) setMessages(parsed);
-        }
-      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+        const parsed = saved ? JSON.parse(saved) : [];
+        setMessages(Array.isArray(parsed) ? parsed : []);
+      } catch { setMessages([]); }
       try {
-        const oicSaved = localStorage.getItem(oicKey(inc));
-        if (oicSaved) setOicName(oicSaved);
-      } catch { /* Best-effort operation; errors are intentionally ignored. */ }
+        setOicName(localStorage.getItem(oicKey(inc)) || '');
+      } catch { setOicName(''); }
     }
-  }, []);
-
-  useEffect(() => {
-    if (incidentNumber) {
-      try { localStorage.setItem(storageKey(incidentNumber), JSON.stringify(messages)); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-    }
-  }, [messages, incidentNumber]);
-
-  useEffect(() => {
-    if (incidentNumber) {
-      try { localStorage.setItem(oicKey(incidentNumber), oicName); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
-    }
-  }, [oicName, incidentNumber]);
+    setHydratedIncident(inc);
+  }, [readOnly]);
 
   const addMessage = () => {
+    if (!draftReady) return;
     if (!incidentNumber || !oicName.trim() || !messageText.trim()) return;
     const entry = { oic: oicName.trim(), text: messageText.trim(), time: getTimeStr() };
-    setMessages(prev => [...prev, entry]);
+    const next = [...messages, entry];
+    setMessages(next);
+    try { localStorage.setItem(storageKey(incidentNumber), JSON.stringify(next)); } catch { /* Best effort. */ }
     setMessageText('');
     try { localStorage.setItem(oicKey(incidentNumber), oicName.trim()); } catch { /* Best-effort operation; errors are intentionally ignored. */ }
   };
 
   const removeMessage = (idx: number) => {
-    setMessages(prev => prev.filter((_, i) => i !== idx));
+    if (!draftReady) return;
+    const next = messages.filter((_, i) => i !== idx);
+    setMessages(next);
+    if (incidentNumber) {
+      try { localStorage.setItem(storageKey(incidentNumber), JSON.stringify(next)); } catch { /* Best effort. */ }
+    }
   };
 
   const onSave = async () => {
+    if (!draftReady) return;
     try {
       const payload: any = {
         incident_number: incidentNumber,
@@ -199,37 +250,36 @@ export const IncidentNarrative: React.FC = () => {
             </ImageColumn>
           </FlexRow>
           <FormPanel>
+            {readOnly && <p role="status">This account has read-only access to the incident narrative.</p>}
+            {!readOnly && !draftReady && <p role="status">Loading narrative draft...</p>}
             <NarrativeLayout>
-              <div aria-label="Narrative fields">
+              {draftReady && <div aria-label="Narrative fields">
                 <FormSectionTitle>Narrative Details</FormSectionTitle>
                 <FormField>
                   <Label htmlFor="oicName" className="required">Officer in Charge</Label>
-                  <FormInput id="oicName" name="oicName" value={oicName} onChange={(e) => setOicName(e.target.value)} placeholder="Enter OIC name" required />
+                  <FormInput id="oicName" name="oicName" value={oicName} onChange={(e) => {
+                    const value = e.target.value;
+                    setOicName(value);
+                    if (incidentNumber && !readOnly) {
+                      try { localStorage.setItem(oicKey(incidentNumber), value); } catch { /* Best effort. */ }
+                    }
+                  }} placeholder="Enter OIC name" required />
                 </FormField>
                 <FormField>
                   <Label htmlFor="messageText" className="required">Message</Label>
                   <FormTextarea id="messageText" name="messageText" value={messageText} onChange={(e) => setMessageText(e.target.value)} placeholder="Enter message to control centre" required />
                 </FormField>
                 <FormButton type="button" onClick={addMessage} disabled={!oicName.trim() || !messageText.trim()}>Add Message</FormButton>
-              </div>
+              </div>}
               <Section aria-labelledby="narrative-messages-title">
               <FormSectionTitle as="h3" id="narrative-messages-title">Messages from OIC</FormSectionTitle>
-              {messages.length === 0 ? (
-                <p style={{ color: '#666' }}>No messages captured yet.</p>
-              ) : (
-                <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                  {messages.map((m, idx) => (
-                    <li key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '8px', border: '1px solid #eee', borderRadius: '6px' }}>
-                      <FormButton type="button" $variant="secondary" className="secondary-action" onClick={() => removeMessage(idx)}>Remove</FormButton>
-                      <span style={{ minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}><strong>{m.oic}</strong> — {m.text} <em style={{ color: '#666' }}>at {m.time}</em></span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              {readOnly ? (role === 'guest' && !roleLoading && !roleError ? <GuestNarrativeMessages incidentNumber={incidentNumber} /> : null) :
+                draftReady && <NarrativeMessages messages={messages} onRemove={removeMessage} />}
                       </Section>
                     </NarrativeLayout>
                     <FormActions>
-                      <FormButton type="button" onClick={onSave}>Save & Continue to Casualties & Fatalities</FormButton>
+                      {readOnly ? <FormButton type="button" $variant="secondary" onClick={() => navigate('/control/emergency-incident-logging/casualties')}>View Casualties &amp; Fatalities</FormButton> :
+                        <FormButton type="button" onClick={onSave} disabled={!draftReady}>Save &amp; Continue to Casualties &amp; Fatalities</FormButton>}
                     </FormActions>
                   </FormPanel>
                 </div>

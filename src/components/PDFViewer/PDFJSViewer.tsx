@@ -2,6 +2,9 @@ import React, { useEffect, useRef, useState , useCallback} from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import styled from 'styled-components';
 import '../../lib/supabase';
+import { useAccountRole } from '../../hooks/useAccountRole';
+import { getGuestPdf } from '../../lib/pdfAccess';
+import { pdfOwner } from '../../lib/pdfAccess';
 import * as pdfjsLib from 'pdfjs-dist';
 
 // Set worker source
@@ -147,6 +150,9 @@ interface PDFJSViewerProps {
 export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, title: _propTitle }: PDFJSViewerProps) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { userId, role, loading: roleLoading, refreshing: roleRefreshing, error: roleError } = useAccountRole();
+  const accessOwner = userId && role ? pdfOwner(userId, role) : null;
+  const accessReady = !!accessOwner && !roleLoading && !roleRefreshing && !roleError;
   // Extract filename from the path - everything after /pdf-viewer/
   const pathParts = location.pathname.split('/');
   const fileName = pathParts[pathParts.length - 1];
@@ -162,6 +168,9 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
   const [htmlContent, setHtmlContent] = useState<string | null>(null);
   const [isHtmlContent, setIsHtmlContent] = useState(false);
   const [renderError, setRenderError] = useState('');
+  const [loadedOwner, setLoadedOwner] = useState<string | null>(null);
+  const [loadedFileName, setLoadedFileName] = useState<string | null>(null);
+  const [documentSource, setDocumentSource] = useState<string | null>(null);
 
   // Calculate optimal zoom to fit page in viewport (favor width for landscape)
   const calculateFitToViewportZoom = async (pdf: any, pageNumber: number = 1): Promise<number> => {
@@ -196,7 +205,7 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
   };
 
   useEffect(() => {
-    if (!pdfDoc || isHtmlContent) return;
+    if (!pdfDoc || isHtmlContent || !accessReady || loadedOwner !== accessOwner) return;
 
     let cancelled = false;
     let task: { cancel: () => void; promise: Promise<void> } | undefined;
@@ -248,13 +257,16 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
       cancelled = true;
       task?.cancel();
     };
-  }, [pdfDoc, currentPage, zoom, isHtmlContent]);
+  }, [pdfDoc, currentPage, zoom, isHtmlContent, accessReady, accessOwner, loadedOwner]);
 
   // Load PDF document
   useEffect(() => {
     if (!fileName) return;
     let cancelled = false;
     setPdfDoc(null);
+    setLoadedOwner(null);
+    setLoadedFileName(null);
+    setDocumentSource(null);
     setIsHtmlContent(false);
     setHtmlContent(null);
     setIsRendering(false);
@@ -264,11 +276,25 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
 
     async function loadPDF() {
       try {
-        // Decode the filename from URL parameters
+        if (!accessReady || !accessOwner || !userId || !role) return;
         const decodedFileName = decodeURIComponent(fileName);
-        
+        let storedValue: string | null = null;
+        if (role === 'guest') {
+          if (!decodedFileName.startsWith('pdf_guest_')) {
+            setRenderError('This document is not available to guest accounts.');
+            return;
+          }
+          storedValue = getGuestPdf(decodedFileName, userId);
+          if (!storedValue) {
+            setRenderError('This guest report has expired or is no longer available. Generate it again from the incident report page.');
+            return;
+          }
+        } else if (decodedFileName.startsWith('pdf_')) {
+          storedValue = sessionStorage.getItem(decodedFileName);
+        }
+
         // If route contains a direct blob URL, load it without sessionStorage
-        if (decodedFileName.startsWith('blob:')) {
+        if (role !== 'guest' && decodedFileName.startsWith('blob:')) {
           try {
             console.log('Loading PDF from direct blob URL in route');
             const response = await fetch(decodedFileName);
@@ -279,6 +305,9 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
             if (cancelled) return;
             console.log('PDF loaded from route blob URL, pages:', pdf.numPages);
             setPdfDoc(pdf);
+            setDocumentSource(decodedFileName);
+            setLoadedOwner(accessOwner);
+            setLoadedFileName(fileName);
             setTotalPages(pdf.numPages);
             setCurrentPage(1);
             setIsHtmlContent(false);
@@ -292,10 +321,9 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
           }
         }
         
-        // Check if this is a generated PDF stored in sessionStorage
+        // Check if this is a generated PDF stored in sessionStorage or a registered guest report
         if (decodedFileName.startsWith('pdf_')) {
           console.log('Loading PDF/certificate with filename:', decodedFileName);
-          const storedValue = sessionStorage.getItem(decodedFileName);
           console.log('Stored value found:', storedValue ? 'Yes' : 'No');
           
           if (decodedFileName.startsWith('pdf_certificate_')) {
@@ -303,8 +331,7 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
           }
           
           if (!storedValue) {
-            console.error('No data found in sessionStorage for filename:', decodedFileName);
-            alert('PDF data not found. Please try generating the PDF again.');
+            setRenderError(role === 'guest' ? 'This guest report has expired or is no longer available. Generate it again from the incident report page.' : 'PDF data not found. Please try generating the PDF again.');
             return;
           }
           
@@ -312,6 +339,9 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
           if (storedValue.startsWith('data:text/html')) {
             console.log('Content is HTML, loading as HTML viewer');
             setHtmlContent(storedValue);
+            setDocumentSource(storedValue);
+            setLoadedOwner(accessOwner);
+            setLoadedFileName(fileName);
             setIsHtmlContent(true);
             setTotalPages(1);
             return;
@@ -333,6 +363,9 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
                 if (cancelled) return;
                 console.log('PDF loaded from blob URL successfully, pages:', pdf.numPages);
                 setPdfDoc(pdf);
+                setDocumentSource(storedValue);
+                setLoadedOwner(accessOwner);
+                setLoadedFileName(fileName);
                 setTotalPages(pdf.numPages);
                 setCurrentPage(1);
                 setIsHtmlContent(false);
@@ -383,13 +416,17 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
 
             console.log('PDF loaded successfully, pages:', pdf.numPages);
             setPdfDoc(pdf);
+            setDocumentSource(storedValue);
+            setLoadedOwner(accessOwner);
+            setLoadedFileName(fileName);
             setTotalPages(pdf.numPages);
             setCurrentPage(1);
             setIsHtmlContent(false);
-            
+
             setZoom(1.3);
           }
         }
+        if (!cancelled) setRenderError('This document is not available or has expired. Open it again from its source page.');
       } catch (error) {
         if (!cancelled) {
           console.error('Error loading PDF:', error);
@@ -400,7 +437,7 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
 
     void loadPDF();
     return () => { cancelled = true; };
-  }, [fileName, navigate]);
+  }, [fileName, navigate, accessReady, accessOwner, userId, role]);
 
   // Navigation functions
   const goToPreviousPage = useCallback(() => {
@@ -421,8 +458,12 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
 
   
 
+  useEffect(() => {
+    if (role === 'guest') setShowEmailModal(false);
+  }, [role]);
+
   const openEmailModal = () => {
-    setShowEmailModal(true);
+    if (role !== 'guest') setShowEmailModal(true);
   };
 
   const closeEmailModal = () => {
@@ -431,13 +472,13 @@ export const PDFJSViewer: React.FC<PDFJSViewerProps> = ({ pdfBlob: _pdfBlob, tit
 
   const sendEmail = async (recipientEmail: string, _message?: string) => {
     const decodedFileName = decodeURIComponent(fileName);
-    if (!pdfDoc || !decodedFileName) return;
+    if (!pdfDoc || !decodedFileName || role === 'guest' || loadedOwner !== accessOwner || loadedFileName !== fileName) return;
 
     setEmailSending(true);
     
     try {
       // First, automatically download the PDF
-      const dataUri = sessionStorage.getItem(decodedFileName);
+      const dataUri = documentSource;
       if (dataUri) {
         // Create download link
         const link = document.createElement('a');
@@ -518,11 +559,10 @@ The VirtualFireHouse Team`;
 
   const downloadPDF = () => {
     const decodedFileName = decodeURIComponent(fileName);
-    if (!decodedFileName) return;
+    if (!decodedFileName || !documentSource || loadedOwner !== accessOwner || loadedFileName !== fileName) return;
 
     try {
-      // Get data from sessionStorage
-      const storedValue = sessionStorage.getItem(decodedFileName);
+      const storedValue = documentSource;
       if (!storedValue) {
         alert('Document data not found. Please regenerate the document.');
         return;
@@ -543,11 +583,10 @@ The VirtualFireHouse Team`;
 
   const printPDF = () => {
     const decodedFileName = decodeURIComponent(fileName);
-    if (!decodedFileName) return;
+    if (!decodedFileName || !documentSource || loadedOwner !== accessOwner || loadedFileName !== fileName) return;
 
     try {
-      // Get data from sessionStorage
-      const storedValue = sessionStorage.getItem(decodedFileName);
+      const storedValue = documentSource;
       if (!storedValue) {
         alert('Document data not found. Please regenerate the document.');
         return;
@@ -665,6 +704,10 @@ The VirtualFireHouse Team`;
     };
   }, [pdfDoc, currentPage]);
 
+  if (!accessReady) {
+    return <ViewerContainer><ErrorMessage role={roleError ? 'alert' : 'status'}>{roleError ? 'Unable to verify PDF access.' : 'Checking PDF access...'}</ErrorMessage></ViewerContainer>;
+  }
+
   if (!fileName) {
     return (
       <ViewerContainer>
@@ -673,6 +716,10 @@ The VirtualFireHouse Team`;
         </ErrorMessage>
       </ViewerContainer>
     );
+  }
+
+  if ((loadedOwner !== accessOwner || loadedFileName !== fileName) && !renderError) {
+    return <ViewerContainer><ErrorMessage role="status">Loading document for this account...</ErrorMessage></ViewerContainer>;
   }
 
   return (
@@ -722,9 +769,9 @@ The VirtualFireHouse Team`;
           🖨️ Print
         </ControlButton>
         
-        <ControlButton onClick={openEmailModal} disabled={(!pdfDoc && !isHtmlContent) || isRendering}>
+        {role !== 'guest' && <ControlButton onClick={openEmailModal} disabled={(!pdfDoc && !isHtmlContent) || isRendering}>
           📧 Email
-        </ControlButton>
+        </ControlButton>}
       </PDFControls>
 
       {/* PDF Content */}
@@ -755,7 +802,7 @@ The VirtualFireHouse Team`;
 
       {/* Email Modal */}
       <div style={{
-        display: showEmailModal ? 'flex' : 'none',
+        display: role !== 'guest' && showEmailModal ? 'flex' : 'none',
         position: 'fixed',
         top: 0,
         left: 0,

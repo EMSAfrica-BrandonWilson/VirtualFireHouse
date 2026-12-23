@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { useAuth } from '../../../contexts/AuthContext';
 import { supabase } from '../../../lib/supabase';
+import { useAccountRole } from '../../../hooks/useAccountRole';
+import { isIncidentWorkflowReadOnly } from '../../../lib/accountAccess';
 
 const MainContent = styled.main`
   margin: 10px;
@@ -220,6 +222,10 @@ interface EquipmentType {
 }
 
 const StationRoomEquipment: React.FC = () => {
+  const accountRole = useAccountRole();
+  const readOnly = isIncidentWorkflowReadOnly(accountRole.role, accountRole.loading || accountRole.refreshing, accountRole.error);
+  const readOnlyRef = React.useRef(readOnly);
+  readOnlyRef.current = readOnly;
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -374,6 +380,10 @@ const StationRoomEquipment: React.FC = () => {
   }, [selectedRoomId]);
 
   useEffect(() => {
+    if (readOnly) setEditingEquipment(null);
+  }, [readOnly]);
+
+  useEffect(() => {
     if (selectedRoomId) {
       loadRoomWithEquipment();
     } else {
@@ -398,6 +408,7 @@ const StationRoomEquipment: React.FC = () => {
 
   const handleAddEquipment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (readOnlyRef.current) return;
 
     if (!selectedRoomId || !newEquipment.equipment_type_id) {
       setError('Room and equipment type are required');
@@ -444,6 +455,7 @@ const StationRoomEquipment: React.FC = () => {
         throw new Error('Equipment type not found');
       }
 
+      if (readOnlyRef.current) return;
       const { error } = await supabase
         .from('room_equipment')
         .insert({
@@ -475,10 +487,12 @@ const StationRoomEquipment: React.FC = () => {
   };
 
   const handleDeleteEquipment = async (equipmentId: string) => {
+    if (readOnlyRef.current) return;
     if (!window.confirm('Are you sure you want to delete this equipment?')) {
       return;
     }
 
+    if (readOnlyRef.current) return;
     setLoading(true);
     setError('');
     setSuccess('');
@@ -502,6 +516,7 @@ const StationRoomEquipment: React.FC = () => {
   };
 
   const handleEditEquipment = (equipment: Equipment) => {
+    if (readOnlyRef.current) return;
     setEditingEquipment(equipment.id);
     setEditEquipmentData({
       equipment_type_id: equipment.equipment_type_id,
@@ -512,6 +527,7 @@ const StationRoomEquipment: React.FC = () => {
   };
 
   const handleUpdateEquipment = async (equipmentId: string) => {
+    if (readOnlyRef.current) return;
     setLoading(true);
     setError('');
     setSuccess('');
@@ -528,6 +544,7 @@ const StationRoomEquipment: React.FC = () => {
         throw new Error('Equipment type not found');
       }
 
+      if (readOnlyRef.current) return;
       const { error } = await supabase
         .from('room_equipment')
         .update({
@@ -607,6 +624,7 @@ const StationRoomEquipment: React.FC = () => {
 
         {selectedRoom && (
           <FormSection>
+            {!readOnly && <>
             <h3 style={{ color: '#1177BB', marginBottom: '15px' }}>
               Add Equipment to the {selectedRoom.room_name}{selectedRoom.room_type && ` - ${selectedRoom.room_type}`}
             </h3>
@@ -674,6 +692,7 @@ const StationRoomEquipment: React.FC = () => {
                 {loading ? 'Adding Equipment...' : 'Add Equipment'}
               </AddButton>
             </FormContainer>
+            </>}
 
             {selectedRoom.equipment && selectedRoom.equipment.length > 0 && (
               <div style={{ marginTop: '30px' }}>
@@ -682,7 +701,7 @@ const StationRoomEquipment: React.FC = () => {
                 </h4>
                 {selectedRoom.equipment.map((equipment) => (
                   <EquipmentCard key={equipment.id}>
-                    {editingEquipment === equipment.id ? (
+                    {!readOnly && editingEquipment === equipment.id ? (
                       <div>
                         <FieldRow>
                           <FieldColumn>
@@ -759,14 +778,14 @@ const StationRoomEquipment: React.FC = () => {
                             {equipment.notes && ` | Notes: ${equipment.notes}`}
                           </div>
                         </div>
-                        <div>
+                        {!readOnly && <div>
                           <ActionButton className="edit" onClick={() => handleEditEquipment(equipment)}>
                             Edit
                           </ActionButton>
                           <ActionButton className="delete" onClick={() => handleDeleteEquipment(equipment.id)}>
                             Delete
                           </ActionButton>
-                        </div>
+                        </div>}
                       </div>
                     )}
                   </EquipmentCard>
